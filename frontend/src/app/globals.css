@@ -322,13 +322,24 @@
     pointer-events: none;
   }
 
+  /* Two notes always fit side by side, and a note alone in its row sits in the middle. */
   .notes {
-    display: grid;
-    /* A column always holds at least two notes side by side. */
-    grid-template-columns: repeat(auto-fill, minmax(min(128px, calc(50% - 6px)), 1fr));
-    align-content: start;
-    justify-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: center;
     gap: 26px 12px;
+  }
+  .notes li {
+    width: min(148px, calc(50% - 6px));
+  }
+  .new-note-row {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+  }
+  .new-note-row > .note {
+    width: min(148px, 100%);
   }
 
   .landing-before,
@@ -461,8 +472,7 @@
   }
   .add-note {
     display: flex;
-    width: 100%;
-    max-width: 168px;
+    width: min(148px, 100%);
     min-height: 132px;
     align-items: center;
     justify-content: center;

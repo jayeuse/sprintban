@@ -12,7 +12,7 @@ export function newCardInputId(boardId: string) {
   return `new-card-${boardId}`;
 }
 
-/** The blank note at the end of a column. Write on it to make a card. */
+/** The plus under a column. It opens a blank note; write on it to make a card. */
 export function NewNote({
   boardId,
   onCreate,
@@ -22,33 +22,35 @@ export function NewNote({
 }) {
   const [writing, setWriting] = useState(false);
 
-  if (!writing) {
-    return (
-      <button
-        type="button"
-        id={newCardButtonId(boardId)}
-        aria-label="Add card"
-        className="blank-note add-note"
-        onClick={() => setWriting(true)}
-      >
-        <PlusIcon />
-      </button>
-    );
-  }
+  // Its own row: opening or closing it never moves a note, so a click is not lost.
   return (
-    <div className="note">
-      <div className="paper paper-task writing-note">
-        <NameForm
-          label="New card name"
-          submitLabel="Add card"
-          placeholder="Write it here…"
-          inputId={newCardInputId(boardId)}
-          resetOnSave
-          multiline
-          onSave={onCreate}
-          onDismiss={() => setWriting(false)}
-        />
-      </div>
+    <div className="new-note-row">
+      {writing ? (
+        <div className="note">
+          <div className="paper paper-task writing-note">
+            <NameForm
+              label="New card name"
+              submitLabel="Add card"
+              placeholder="Write it here…"
+              inputId={newCardInputId(boardId)}
+              resetOnSave
+              multiline
+              onSave={onCreate}
+              onDismiss={() => setWriting(false)}
+            />
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          id={newCardButtonId(boardId)}
+          aria-label="Add card"
+          className="blank-note add-note"
+          onClick={() => setWriting(true)}
+        >
+          <PlusIcon />
+        </button>
+      )}
     </div>
   );
 }

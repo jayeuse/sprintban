@@ -202,14 +202,14 @@ export function BoardColumn({
       >
         <div className="notes">
           {board.cards.length === 0 ? (
-            <div className="relative col-span-full w-full">
+            <div className="relative w-full">
               {landing ? (
                 <span aria-hidden="true" className="landing -top-3 h-[3px] w-full" />
               ) : null}
               <p className="text-center text-sm text-muted">No cards yet.</p>
             </div>
           ) : cards.length === 0 && filter ? (
-            <p className="col-span-full text-center text-sm text-muted">
+            <p className="w-full text-center text-sm text-muted">
               No {TYPE_LABEL[filter].toLowerCase()} notes here.
             </p>
           ) : (

@@ -176,7 +176,7 @@ Load both fonts with `next/font`, so the app serves them itself.
 
 ## Layout
 
-**Board page.** From the top: the title and sprint goal, with the sprint chart at the right when sprints exist. Then the columns, equal in width, divided by marker lines. Then the tool ledge. Each column scrolls alone when it has many notes. Notes wrap inside a column. A column always holds at least two notes side by side. Row gap 20px, column gap 12px.
+**Board page.** From the top: the title and sprint goal, with the sprint chart at the right when sprints exist. Then the columns, equal in width, divided by marker lines. Then the tool ledge. Each column scrolls alone when it has many notes. Notes wrap inside a column. A column always holds at least two notes side by side. A note that is alone in its row sits in the middle. Row gap 20px, column gap 12px.
 
 **Tool ledge.** The ledge is the toolbar. Left: the note pad (new card). Middle: the markers (filter by type). Right: the eraser (delete a card). A tool appears only when it works.
 
@@ -239,7 +239,7 @@ Marker lettering, a count, and a hand-drawn underline. A work limit is written i
 Quiet and flat. White, 1.5px ink border, 6px corners, sans type. Fields have a visible label above them and the error below them. Menus and dialogs are white sheets with a shadow. Every target is at least 44px, also when the drawn object is smaller.
 
 ### Empty, loading, and error states
-Every column ends with one dashed note outline with a plus. It opens a blank note to write on. A new column and a new Kanban are also written straight on the board or the wall.
+Every column ends with one dashed note outline with a plus, on its own row in the middle. It opens a blank note to write on, in the same place. A new column and a new Kanban are also written straight on the board or the wall.
 
 **No white form boxes on a board.** Anything a user creates or renames is written where it will appear, with no box and no field label in view. Enter or leaving the line saves. Escape cancels.
 

@@ -94,7 +94,7 @@ export function StickyNote({
               transition: reducedMotion ? undefined : transition,
             }
       }
-      className={`relative flex w-full touch-manipulation justify-center ${
+      className={`relative flex touch-manipulation justify-center ${
         isDragging ? "opacity-40" : ""
       }`}
     >
