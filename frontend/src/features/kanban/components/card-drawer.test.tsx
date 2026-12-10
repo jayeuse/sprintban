@@ -451,3 +451,24 @@ test("an untouched drawer follows a newer server version", async () => {
 
   await waitFor(() => expect(name).toHaveValue("Server name"));
 });
+
+test("a failed refresh keeps the typed text", async () => {
+  server.use(
+    kanbanHandler(() => [CARD]),
+    historyHandler(() => [CREATED]),
+  );
+  const { user, client } = renderWithQuery(
+    <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />,
+  );
+
+  const name = await screen.findByLabelText("Card name");
+  await user.clear(name);
+  await user.type(name, "Mine");
+  server.use(
+    http.get(`${REST_URL}/kanban`, () => HttpResponse.json({ message: "down" }, { status: 500 })),
+  );
+  await act(() => client.invalidateQueries());
+
+  expect(await screen.findByText("Could not refresh this card.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Card name")).toHaveValue("Mine");
+});

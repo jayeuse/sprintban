@@ -55,7 +55,7 @@ export function CardDrawer({
     content = <CardNotFound />;
   } else if (boardQuery.isPending) {
     content = <ListSkeleton rows={4} />;
-  } else if (boardQuery.isError) {
+  } else if (boardQuery.isError && boardQuery.data === undefined) {
     content = (
       <div className="flex flex-col items-start gap-2">
         <p role="alert">Could not load this card.</p>
@@ -67,8 +67,16 @@ export function CardDrawer({
   } else if (!card) {
     content = <CardNotFound />;
   } else {
+    // A failed refresh keeps the form, so typed text is not lost.
     content = (
-      <CardDetails key={card.id} card={card} onClose={onClose} onLoadSaved={loadSavedCard} />
+      <>
+        {boardQuery.isError ? (
+          <p role="alert" className="mb-4 text-sm text-danger">
+            Could not refresh this card.
+          </p>
+        ) : null}
+        <CardDetails key={card.id} card={card} onClose={onClose} onLoadSaved={loadSavedCard} />
+      </>
     );
   }
 

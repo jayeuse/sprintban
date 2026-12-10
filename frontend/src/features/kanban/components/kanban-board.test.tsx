@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -422,4 +422,19 @@ test("a blank board name shows a field error and sends nothing", async () => {
 
   expect(within(newBoard).getByText("Enter a name.")).toBeInTheDocument();
   expect(posted).toBe(false);
+});
+
+test("a failed refresh keeps the board and the typed text", async () => {
+  server.use(detailHandler(() => [FIRST]));
+  const { user, client } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const region = await openBoard("First");
+  await user.type(within(region).getByLabelText("New card name"), "Half typed");
+  server.use(
+    http.get(`${REST_URL}/kanban`, () => HttpResponse.json({ message: "down" }, { status: 500 })),
+  );
+  await act(() => client.invalidateQueries());
+
+  expect(await screen.findByText("Could not load this kanban.")).toBeInTheDocument();
+  expect(screen.getByLabelText("New card name")).toHaveValue("Half typed");
 });

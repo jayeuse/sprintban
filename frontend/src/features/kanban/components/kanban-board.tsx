@@ -82,10 +82,9 @@ export function KanbanBoard({ kanbanId }: { kanbanId: string }) {
         </div>
       ) : null}
 
-      {query.isSuccess && query.data === null ? <KanbanNotFound /> : null}
-      {query.isSuccess && query.data !== null ? (
-        <BoardColumns kanban={query.data} onOpenCard={openCard} />
-      ) : null}
+      {query.data === null ? <KanbanNotFound /> : null}
+      {/* A failed refresh keeps the loaded board, so typed text is not lost. */}
+      {query.data ? <BoardColumns kanban={query.data} onOpenCard={openCard} /> : null}
 
       {cardId ? <CardDrawer kanbanId={kanbanId} cardId={cardId} onClose={closeCard} /> : null}
     </main>
