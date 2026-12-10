@@ -77,13 +77,36 @@ Added at slice 3. The database and frontend work use these names.
 | `delete_board(p_board_id uuid)` | Soft delete. Refused while the board has a card that is not deleted |
 | `move_board(p_board_id uuid, p_after_id uuid default null)` | Puts the board after `p_after_id`; null means first. Both boards are in the same Kanban |
 
+### Cards and history (slice 4)
+
+`authenticated` reads `cards` and `events`. It writes them only through these functions.
+
+| Function | Returns | Rule |
+|---|---|---|
+| `create_card(p_board_id uuid, p_card_name text, p_description text default '')` | card id | The new card goes last |
+| `update_card(p_card_id uuid, p_version integer, p_card_name text, p_description text)` | new version | |
+| `move_card(p_card_id uuid, p_version integer, p_board_id uuid, p_after_id uuid default null)` | new version | The target board is in the card's Kanban. `p_after_id` is a card on the target board; null means first |
+| `delete_card(p_card_id uuid)` | nothing | Soft delete |
+
+- A function raises `SB001` for a card, board, or `p_after_id` card that is missing, deleted, or not in the right place.
+- An edit or move that changes nothing keeps the `version` and writes no `events` row.
+- A new card has `version` 1. An edit or a move adds 1.
+- A `description` has at most 10000 characters.
+- `events.performed_by` has no foreign key, so history stays when a user is deleted.
+
+| `event_type` | `event_detail` |
+|---|---|
+| `created` | `card_name`, `board_id`, `board_name` |
+| `edited` | `changes`: for each changed field (`card_name`, `description`), `from` and `to` |
+| `moved` | `from_board_id`, `from_board_name`, `to_board_id`, `to_board_name` |
+
 ### Error codes
 
 | Code | Meaning |
 |---|---|
 | `SB001` | The row, or the `p_after_id` row, does not exist or is deleted |
 | `SB002` | The board still has cards |
-| `SB003` | The card `version` is stale (slice 4) |
+| `SB003` | The card `version` is stale |
 
 ## Screens
 
