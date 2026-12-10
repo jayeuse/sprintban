@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+
+const { redirect } = vi.hoisted(() => ({ redirect: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ redirect }));
 
 import Home from "./page";
 
-test("the home page shows the product name", () => {
-  render(<Home />);
-  expect(screen.getByRole("heading", { name: "Sprintban" })).toBeInTheDocument();
+test("the home page sends visitors to kanbans", () => {
+  Home();
+  expect(redirect).toHaveBeenCalledWith("/kanbans");
 });
