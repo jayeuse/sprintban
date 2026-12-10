@@ -149,7 +149,7 @@ A cool white board, dark marker ink, and ten paper colours.
 ### Named Rules
 **The Paper Colour Rule.** Paper colours belong to notes and to the controls that make or filter notes. Never use them for a page background, a button, or a badge.
 
-**The Colour Plus Word Rule.** Colour is never the only sign. A note shows its type word beside its key. Urgent and blocked are written as words.
+**The Colour Plus Word Rule.** Colour is never the only sign. A note shows its type word beside its key. A tag tab carries its name. Blocked is written as a word.
 
 **The Yellow Default Rule.** Until the product stores a card type, every note is yellow.
 
@@ -178,7 +178,7 @@ Load both fonts with `next/font`, so the app serves them itself.
 
 **Board page.** From the top: the title and sprint goal, with the sprint chart at the right when sprints exist. Then the columns, equal in width, divided by marker lines. Then the tool ledge. Each column scrolls alone when it has many notes. Notes wrap inside a column. A column always holds at least two notes side by side. A note that is alone in its row sits in the middle. Row gap 20px, column gap 12px.
 
-**Tool ledge.** The ledge is the toolbar. Left: the note pad (new card). Middle: the markers (filter by type). Right: the eraser (delete a card). A tool appears only when it works.
+**Tool ledge.** The ledge is the toolbar. Left: the note pad (new card). Middle: the markers (filter by type) and the tag flags (filter by tag), then "Edit types" and "Edit tags" ("Types" and "Tags" on a phone). Right: the eraser (delete a card). A tool appears only when it works.
 
 **Phone.** One column fills about three quarters of the screen. Swipe moves to the next column, with scroll snap. The ledge stays at the bottom.
 
@@ -212,7 +212,7 @@ Paper has square corners. The frame has round corners (14px) and the surface a s
 - **Face:** the title, then the checklist boxes, then the tally marks and the key. A strip of clear tape at the top.
 - **Tally marks:** one stroke for each day in the current column, in groups of five. They have a text alternative that gives the number.
 - **Magnet:** the owner's initials, at the top right.
-- **Urgent flag:** a red index tab at the left edge, with the word.
+- **Tags:** index tabs on the left edge, one above the other, with the name in white on a marker colour: red, orange, green, teal, blue, violet, pink or black. Each Kanban names its own, at most 8 tags with 12 characters each, and none exist until someone makes one. A card holds at most 3. The note grows to hold its tabs. The open note shows the same tabs, and its back puts them on and takes them off.
 - **Blocked:** the note turns about 14 degrees, with the reason in red marker below it.
 - **Hover:** grows by 4%. **Drag:** grows by 9% and casts the lifted shadow. **Focus:** a visible blue ring.
 - **Click or Enter:** opens the note.
@@ -232,8 +232,8 @@ Marker lettering, a count, and a hand-drawn underline. A work limit is written i
 
 ### Tool ledge
 - **Note pad:** a stack of yellow paper labelled "New card". It lifts on hover.
-- **Marker:** a marker body with a coloured cap and the type name. Many markers slide along one row. "Edit types" stands after them.
-- **Type pads:** "Edit types" turns the ledge into small pads of paper, one for each type, and a dashed pad with a plus. Pick up a pad to write its name on the line, choose its paper from the round samples, or remove it. Removing asks first and says that its cards become Task. "Done" puts the markers back. No white boxes.
+- **Marker:** a marker body with a coloured cap and the type name. Many markers slide along one row, with the tag flags after them.
+- **Type pads:** "Edit types" turns the ledge into small pads of paper, one for each type, and a dashed pad with a plus. Pick up a pad to write its name on the line, choose its paper from the round samples, or remove it. Removing asks first and says that its cards become Task. "Edit tags" does the same for tags. "Done" puts the markers back. No white boxes.
 - **Eraser:** a felt block. The dropped note asks "Delete it?" written on the note itself, before it deletes.
 
 ### Buttons, inputs, menus, messages

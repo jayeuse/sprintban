@@ -3,6 +3,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { KanbanApiError } from "../api";
 import {
+  TAG_COLOURS,
+  TAG_LIMIT,
+  TAG_NAME_MAX,
+  unusedColour,
+  type CardTag,
+  type NoteFilter,
+} from "../card-tags";
+import {
   DEFAULT_TYPE_KEY,
   findType,
   PAPERS,
@@ -10,7 +18,7 @@ import {
   unusedPaper,
   type CardTypeInfo,
 } from "../card-types";
-import { useCardTypeActions } from "../queries";
+import { useCardTagActions, useCardTypeActions } from "../queries";
 import { LabelPads } from "./label-pads";
 
 export const ERASER_ID = "eraser";
@@ -21,15 +29,29 @@ const TYPE_ERRORS: Record<string, string> = {
   SB005: "That name is already used.",
 };
 
-function describeTypeError(error: unknown) {
-  const code = error instanceof KanbanApiError ? error.code : null;
-  return TYPE_ERRORS[code ?? ""] ?? "Could not save the type. Try again.";
+const TAG_ERRORS: Record<string, string> = {
+  SB001: "This tag is no longer there.",
+  SB004: `A kanban has at most ${TAG_LIMIT} tags.`,
+  SB005: "That name is already used.",
+};
+
+function describeError(known: Record<string, string>, fallback: string) {
+  return (error: unknown) => {
+    const code = error instanceof KanbanApiError ? error.code : null;
+    return known[code ?? ""] ?? fallback;
+  };
 }
+
+const describeTypeError = describeError(TYPE_ERRORS, "Could not save the type. Try again.");
+const describeTagError = describeError(TAG_ERRORS, "Could not save the tag. Try again.");
+
+type Editing = "types" | "tags";
 
 /** The ledge under the board is the toolbar. A tool shows only when it works. */
 export function ToolLedge({
   kanbanId,
   types,
+  tags,
   canAdd,
   canErase,
   filter,
@@ -38,36 +60,55 @@ export function ToolLedge({
 }: {
   kanbanId: string;
   types: CardTypeInfo[];
+  tags: CardTag[];
   canAdd: boolean;
   canErase: boolean;
-  filter: string | null;
+  filter: NoteFilter | null;
   onNewCard: () => void;
-  onFilter: (filter: string | null) => void;
+  onFilter: (filter: NoteFilter | null) => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const edited = useRef(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const editTypes = useRef<HTMLButtonElement>(null);
+  const editTags = useRef<HTMLButtonElement>(null);
+  const edited = useRef<Editing | null>(null);
 
   useEffect(() => {
     if (editing || !edited.current) return;
-    edited.current = false;
-    editButton.current?.focus();
+    (edited.current === "types" ? editTypes : editTags).current?.focus();
+    edited.current = null;
   }, [editing]);
 
   if (!canAdd) return null;
 
   if (editing) {
+    const done = () => {
+      edited.current = editing;
+      setEditing(null);
+    };
     return (
       <div className="ledge">
-        <TypePads
-          kanbanId={kanbanId}
-          types={types}
-          onDone={() => {
-            edited.current = true;
-            setEditing(false);
-          }}
-        />
+        {editing === "types" ? (
+          <TypePads kanbanId={kanbanId} types={types} onDone={done} />
+        ) : (
+          <TagPads kanbanId={kanbanId} tags={tags} onDone={done} />
+        )}
       </div>
+    );
+  }
+
+  function tool(kind: NoteFilter["kind"], key: string, name: string, className: string) {
+    const pressed = filter?.kind === kind && filter.key === key;
+    return (
+      <button
+        key={`${kind}-${key}`}
+        type="button"
+        className={className}
+        aria-label={`Show only ${name}`}
+        aria-pressed={pressed}
+        onClick={() => onFilter(pressed ? null : { kind, key })}
+      >
+        <span>{name}</span>
+      </button>
     );
   }
 
@@ -81,28 +122,34 @@ export function ToolLedge({
         New card
       </button>
       {/* On a phone the markers take their own row, so the ledge stays low. */}
-      <div className="order-last flex w-full min-w-0 items-center gap-x-2 sm:order-none sm:w-auto sm:flex-1 sm:gap-x-3">
-        <div className="markers">
-          {types.map((type) => (
-            <button
-              key={type.key}
-              type="button"
-              className={`marker-tool cap-${type.paper}`}
-              aria-label={`Show only ${type.name}`}
-              aria-pressed={filter === type.key}
-              onClick={() => onFilter(filter === type.key ? null : type.key)}
-            >
-              <span>{type.name}</span>
-            </button>
-          ))}
-        </div>
+      <div className="markers order-last w-full sm:order-none sm:w-auto sm:flex-1">
+        {types.map((type) => tool("type", type.key, type.name, `marker-tool cap-${type.paper}`))}
+        {tags.map((tag) => tool("tag", tag.key, tag.name, `tag-tool tag-colour tag-${tag.colour}`))}
+      </div>
+      <div className="flex gap-x-3">
         <button
           type="button"
-          ref={editButton}
-          className="link shrink-0 text-sm"
-          onClick={() => setEditing(true)}
+          ref={editTypes}
+          className="link text-sm"
+          onClick={() => setEditing("types")}
         >
-          Edit types
+          {/* The short word keeps the phone ledge to two rows. */}
+          <span className="max-sm:sr-only">Edit types</span>
+          <span aria-hidden="true" className="sm:hidden">
+            Types
+          </span>
+        </button>
+        <button
+          type="button"
+          ref={editTags}
+          className="link text-sm"
+          onClick={() => setEditing("tags")}
+        >
+          {/* The short word keeps the phone ledge to two rows. */}
+          <span className="max-sm:sr-only">Edit tags</span>
+          <span aria-hidden="true" className="sm:hidden">
+            Tags
+          </span>
         </button>
       </div>
       {canErase ? <Eraser /> : null}
@@ -135,6 +182,36 @@ function TypePads({
       describeError={describeTypeError}
       onCreate={(name, paper) => create.mutateAsync({ name, paper })}
       onUpdate={(key, name, paper) => update.mutateAsync({ key, name, paper })}
+      onRemove={(key) => remove.mutateAsync(key)}
+      onDone={onDone}
+    />
+  );
+}
+
+function TagPads({
+  kanbanId,
+  tags,
+  onDone,
+}: {
+  kanbanId: string;
+  tags: CardTag[];
+  onDone: () => void;
+}) {
+  const { create, update, remove } = useCardTagActions(kanbanId);
+  return (
+    <LabelPads
+      noun="tag"
+      listName="Card tags"
+      items={tags}
+      colours={TAG_COLOURS}
+      nextColour={unusedColour(tags)}
+      limit={TAG_LIMIT}
+      nameMaxLength={TAG_NAME_MAX}
+      removeNote="It comes off every card."
+      colourClass={(colour) => `tag-colour tag-${colour}`}
+      describeError={describeTagError}
+      onCreate={(name, colour) => create.mutateAsync({ name, colour })}
+      onUpdate={(key, name, colour) => update.mutateAsync({ key, name, colour })}
       onRemove={(key) => remove.mutateAsync(key)}
       onDone={onDone}
     />

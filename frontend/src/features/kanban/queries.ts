@@ -3,10 +3,12 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import {
   createBoard,
   createCard,
+  createCardTag,
   createCardType,
   createKanban,
   deleteBoard,
   deleteCard,
+  deleteCardTag,
   deleteCardType,
   deleteKanban,
   getKanban,
@@ -16,9 +18,12 @@ import {
   renameBoard,
   renameKanban,
   setBoardDone,
+  setCardTag,
   updateCard,
+  updateCardTag,
   updateCardType,
 } from "./api";
+import type { TagColour } from "./card-tags";
 import type { Paper } from "./card-types";
 
 export const kanbanKeys = {
@@ -181,17 +186,19 @@ export function useDeleteCard() {
   });
 }
 
+/** A removed label changes cards, which their history records. */
+function useLabelRefresh() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
+      queryClient.invalidateQueries({ queryKey: cardKeys.all }),
+    ]);
+}
+
 /** Adds, changes and removes the kinds of work of one kanban. */
 export function useCardTypeActions(kanbanId: string) {
-  const queryClient = useQueryClient();
-  const options = {
-    // A removed type moves its cards to Task, which their history records.
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
-        queryClient.invalidateQueries({ queryKey: cardKeys.all }),
-      ]),
-  };
+  const options = { onSuccess: useLabelRefresh() };
   const create = useMutation({
     mutationFn: ({ name, paper }: { name: string; paper: Paper }) =>
       createCardType(kanbanId, name, paper),
@@ -207,4 +214,34 @@ export function useCardTypeActions(kanbanId: string) {
     ...options,
   });
   return { create, update, remove };
+}
+
+/** Adds, changes and removes the tags of one kanban. */
+export function useCardTagActions(kanbanId: string) {
+  const options = { onSuccess: useLabelRefresh() };
+  const create = useMutation({
+    mutationFn: ({ name, colour }: { name: string; colour: TagColour }) =>
+      createCardTag(kanbanId, name, colour),
+    ...options,
+  });
+  const update = useMutation({
+    mutationFn: ({ key, name, colour }: { key: string; name: string; colour: TagColour }) =>
+      updateCardTag(kanbanId, key, name, colour),
+    ...options,
+  });
+  const remove = useMutation({
+    mutationFn: (key: string) => deleteCardTag(kanbanId, key),
+    ...options,
+  });
+  return { create, update, remove };
+}
+
+export function useSetCardTag() {
+  const refresh = useLabelRefresh();
+  return useMutation({
+    mutationFn: ({ cardId, tagId, on }: { cardId: string; tagId: string; on: boolean }) =>
+      setCardTag(cardId, tagId, on),
+    // Also after a failure: a gone card or tag must leave the screen.
+    onSettled: refresh,
+  });
 }

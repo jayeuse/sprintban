@@ -8,6 +8,7 @@ import { CheckIcon, GripIcon, MoreIcon } from "@/components/icons";
 import { KanbanApiError } from "../api";
 import { useRequiredKanbanMoves } from "../move-controller";
 import { boardMovePlacement, type MovePlacement } from "../move-logic";
+import { matchesFilter, tagsOf, type CardTag, type NoteFilter } from "../card-tags";
 import { DEFAULT_TYPE_KEY, findType, type CardTypeInfo } from "../card-types";
 import { useCreateCard, useDeleteBoard, useRenameBoard, useSetBoardDone } from "../queries";
 import type { Board } from "../schema";
@@ -33,6 +34,7 @@ export function BoardColumn({
   index,
   filter,
   types,
+  tags,
   landing,
   dragging,
   reducedMotion,
@@ -43,8 +45,9 @@ export function BoardColumn({
   board: Board;
   boards: Board[];
   index: number;
-  filter: string | null;
+  filter: NoteFilter | null;
   types: CardTypeInfo[];
+  tags: CardTag[];
   landing: MovePlacement | null;
   dragging: boolean;
   reducedMotion: boolean;
@@ -79,7 +82,12 @@ export function BoardColumn({
   });
 
   const boardPending = moves.pendingBoardIds.has(board.id);
-  const cards = filter ? board.cards.filter((card) => card.card_type === filter) : board.cards;
+  const cards = filter ? board.cards.filter((card) => matchesFilter(card, filter)) : board.cards;
+  const filterName = !filter
+    ? ""
+    : filter.kind === "type"
+      ? findType(types, filter.key).name
+      : (tags.find((tag) => tag.key === filter.key)?.name ?? "");
   // The card to land after can be hidden by the filter. Draw the line at the one before it.
   const landingIndex = board.cards.findIndex((card) => card.id === landing?.afterId);
   const landingAfterId = cards.findLast((card) => board.cards.indexOf(card) <= landingIndex)?.id;
@@ -212,7 +220,7 @@ export function BoardColumn({
             </div>
           ) : cards.length === 0 && filter ? (
             <p className="w-full text-center text-sm text-muted">
-              No {findType(types, filter).name.toLowerCase()} notes here.
+              No {filterName.toLowerCase()} notes here.
             </p>
           ) : (
             <SortableContext items={cards.map((card) => card.id)} strategy={rectSortingStrategy}>
@@ -222,6 +230,7 @@ export function BoardColumn({
                     key={card.id}
                     card={card}
                     type={findType(types, card.card_type)}
+                    tags={tagsOf(tags, card.tag_ids)}
                     landing={
                       landing === null
                         ? null

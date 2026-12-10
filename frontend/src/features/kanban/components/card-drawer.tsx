@@ -17,14 +17,21 @@ import { LocalTime } from "@/components/local-time";
 import { ListSkeleton } from "@/components/skeleton";
 
 import { KanbanApiError } from "../api";
+import { TAGS_PER_CARD, tagsOf, type CardTag } from "../card-tags";
 import { DEFAULT_TYPES, findType, type CardTypeInfo, type Paper } from "../card-types";
 import { describeCardEvent } from "../events";
 import { isSameCardPlacement } from "../move-logic";
 import { useKanbanMovesContext } from "../move-controller";
 import { daysSince } from "../note-facts";
-import { cardHistoryQuery, kanbanDetailQuery, useDeleteCard, useUpdateCard } from "../queries";
+import {
+  cardHistoryQuery,
+  kanbanDetailQuery,
+  useDeleteCard,
+  useSetCardTag,
+  useUpdateCard,
+} from "../queries";
 import { descriptionSchema, nameSchema, type Board, type Card, type KanbanDetail } from "../schema";
-import { Tally } from "./note";
+import { Tally, TagTabs } from "./note";
 
 /** Answers whether the note may close. It saves what was written first. */
 type CloseGuard = () => true | Promise<boolean>;
@@ -89,6 +96,7 @@ export function CardDrawer({
         card={card}
         boards={boardQuery.data?.boards ?? []}
         types={boardQuery.data?.card_types ?? DEFAULT_TYPES}
+        tags={boardQuery.data?.card_tags ?? []}
         guardRef={closeGuard}
         closeButton={closeButton}
         alerts={
@@ -158,8 +166,21 @@ export function CardDrawer({
   );
 }
 
-function BigNote({ paper, children }: { paper: Paper; children: ReactNode }) {
-  return <div className={`big-note turn paper paper-${paper}`}>{children}</div>;
+function BigNote({
+  paper,
+  tags = [],
+  children,
+}: {
+  paper: Paper;
+  tags?: CardTag[];
+  children: ReactNode;
+}) {
+  return (
+    <div className={`big-note turn paper paper-${paper}`}>
+      <TagTabs tags={tags} />
+      {children}
+    </div>
+  );
 }
 
 function CardNotFound() {
@@ -199,6 +220,7 @@ function CardNote({
   card,
   boards,
   types,
+  tags,
   guardRef,
   closeButton,
   alerts,
@@ -209,6 +231,7 @@ function CardNote({
   card: Card;
   boards: Board[];
   types: CardTypeInfo[];
+  tags: CardTag[];
   guardRef: RefObject<CloseGuard | null>;
   closeButton: ReactNode;
   alerts: ReactNode;
@@ -224,6 +247,9 @@ function CardNote({
   const history = useQuery(cardHistoryQuery(card.id));
   const updateCard = useUpdateCard();
   const deleteCard = useDeleteCard();
+  const setCardTag = useSetCardTag();
+  // Tags show at once, ahead of the server's answer.
+  const [wanted, setWanted] = useState<Record<string, boolean>>({});
 
   const [draft, setDraft] = useState(() => draftOf(card));
   const [side, setSide] = useState<"front" | "back">("front");
@@ -360,6 +386,30 @@ function CardNote({
     void save();
   }
 
+  const isOn = (tagId: string) => wanted[tagId] ?? card.tag_ids.includes(tagId);
+  const cardTags = tagsOf(tags, tags.map((tag) => tag.key).filter(isOn));
+
+  async function toggleTag(tagId: string, on: boolean) {
+    setFailure(null);
+    setWanted((current) => ({ ...current, [tagId]: on }));
+    try {
+      await setCardTag.mutateAsync({ cardId: card.id, tagId, on });
+    } catch (error) {
+      const code = error instanceof KanbanApiError ? error.code : null;
+      setFailure(
+        code === "SB007"
+          ? `A card has at most ${TAGS_PER_CARD} tags.`
+          : code === "SB001"
+            ? "That tag or card is no longer there."
+            : "Could not change the tags. Try again.",
+      );
+    } finally {
+      setWanted((current) =>
+        Object.fromEntries(Object.entries(current).filter(([key]) => key !== tagId)),
+      );
+    }
+  }
+
   async function handleDelete() {
     setFailure(null);
     try {
@@ -451,7 +501,7 @@ function CardNote({
 
   if (side === "front") {
     return (
-      <BigNote key="front" paper={type.paper}>
+      <BigNote key="front" paper={type.paper} tags={cardTags}>
         <div className="flex justify-end">{closeButton}</div>
         {notices}
         <form
@@ -526,7 +576,7 @@ function CardNote({
   }
 
   return (
-    <BigNote key="back" paper={type.paper}>
+    <BigNote key="back" paper={type.paper} tags={cardTags}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" ref={turnButton} className="link" onClick={() => turn("front")}>
           Turn back
@@ -567,6 +617,33 @@ function CardNote({
             ))}
           </div>
         </fieldset>
+
+        {tags.length > 0 ? (
+          <fieldset>
+            <legend className="mb-2 text-sm font-bold">Tags</legend>
+            <div className="flex flex-wrap gap-2">
+              {tags.map((tag) => (
+                <label key={tag.key} className={`tag-chip tag-colour tag-${tag.colour}`}>
+                  <input
+                    type="checkbox"
+                    checked={isOn(tag.key)}
+                    disabled={!isOn(tag.key) && cardTags.length >= TAGS_PER_CARD}
+                    onChange={(event) => void toggleTag(tag.key, event.target.checked)}
+                    className="sr-only"
+                  />
+                  {tag.name}
+                </label>
+              ))}
+            </div>
+            {cardTags.length >= TAGS_PER_CARD ? (
+              <p className="mt-1 text-sm text-muted">{TAGS_PER_CARD} tags is the most.</p>
+            ) : null}
+          </fieldset>
+        ) : (
+          <p className="text-sm text-muted">
+            No tags yet. Make one with “Edit tags” under the board.
+          </p>
+        )}
 
         <MoveCardSection
           card={card}

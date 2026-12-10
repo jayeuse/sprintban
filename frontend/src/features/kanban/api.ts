@@ -4,6 +4,7 @@ import { z } from "zod";
 import { notifySessionEnded } from "@/lib/session";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
+import type { TagColour } from "./card-tags";
 import type { Paper } from "./card-types";
 import {
   cardEventListSchema,
@@ -137,11 +138,12 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
     .select(
-      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, events(event_type, event_detail, created_at))), card_types(type_key, type_name, paper)",
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, tag_ids, events(event_type, event_detail, created_at))), card_types(type_key, type_name, paper), card_tags(tag_id, tag_name, colour)",
     )
     .eq("id", id)
     .eq("is_deleted", false)
     .eq("card_types.is_deleted", false)
+    .eq("card_tags.is_deleted", false)
     .eq("boards.is_deleted", false)
     .eq("boards.cards.is_deleted", false)
     // Only these can date a card's arrival in its column.
@@ -151,6 +153,7 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
     .order("position", { referencedTable: "boards.cards", ascending: true })
     .order("id", { referencedTable: "boards.cards", ascending: true })
     .order("position", { referencedTable: "card_types", ascending: true })
+    .order("position", { referencedTable: "card_tags", ascending: true })
     .maybeSingle();
 
   return unwrap(result, kanbanDetailSchema.nullable());
@@ -302,6 +305,56 @@ export async function deleteCardType(kanbanId: string, key: string): Promise<voi
   const result = await createBrowserSupabaseClient().rpc("delete_card_type", {
     p_kanban_id: kanbanId,
     p_type_key: key,
+  });
+
+  unwrap(result, z.unknown());
+}
+
+export async function createCardTag(
+  kanbanId: string,
+  name: string,
+  colour: TagColour,
+): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("create_card_tag", {
+    p_kanban_id: kanbanId,
+    p_tag_name: name,
+    p_colour: colour,
+  });
+
+  unwrap(result, z.string());
+}
+
+export async function updateCardTag(
+  kanbanId: string,
+  tagId: string,
+  name: string,
+  colour: TagColour,
+): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("update_card_tag", {
+    p_kanban_id: kanbanId,
+    p_tag_id: tagId,
+    p_tag_name: name,
+    p_colour: colour,
+  });
+
+  unwrap(result, z.unknown());
+}
+
+export async function deleteCardTag(kanbanId: string, tagId: string): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("delete_card_tag", {
+    p_kanban_id: kanbanId,
+    p_tag_id: tagId,
+  });
+
+  unwrap(result, z.unknown());
+}
+
+/** Puts one tag on a card or takes it off. It does not change the card's version. */
+export async function setCardTag(cardId: string, tagId: string, on: boolean): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("set_card_tag", {
+    p_card_id: cardId,
+    p_tag_id: tagId,
+    p_on: on,
   });
 
   unwrap(result, z.unknown());
