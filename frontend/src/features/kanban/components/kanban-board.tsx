@@ -29,7 +29,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { BackIcon } from "@/components/icons";
+import { BackIcon, PlusIcon } from "@/components/icons";
 import { BoardSkeleton } from "@/components/skeleton";
 import { Frame } from "@/components/whiteboard";
 
@@ -46,10 +46,11 @@ import {
 import { daysSince } from "../note-facts";
 import { kanbanDetailQuery, useCreateBoard, useDeleteCard } from "../queries";
 import type { Card, CardType, KanbanDetail } from "../schema";
-import { BoardColumn, newCardInputId } from "./board-column";
+import { BoardColumn } from "./board-column";
 import { CardDrawer } from "./card-drawer";
 import { KanbanNotFound } from "./kanban-not-found";
 import { NameForm } from "./name-form";
+import { newCardButtonId, newCardInputId } from "./new-note";
 import { cardElementId, NoteFace } from "./note";
 import { ERASER_ID, ToolLedge } from "./tool-ledge";
 
@@ -374,6 +375,8 @@ function BoardColumns({
     const first = kanban.boards[0];
     if (!first) return;
     setFilter(null);
+    // Open the first column's blank note. If it is open already, put the pen on it.
+    document.getElementById(newCardButtonId(first.id))?.click();
     const input = document.getElementById(newCardInputId(first.id));
     input?.focus();
     input?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -396,6 +399,11 @@ function BoardColumns({
     >
       <Frame>
         {top}
+        {eraseFailure ? (
+          <p role="alert" className="px-4 py-2 text-sm font-bold text-danger">
+            {eraseFailure}
+          </p>
+        ) : null}
         {/* The open card shows its own copy. */}
         {moves.notice && !cardOpen ? (
           <p role="alert" className="px-4 py-2 text-sm font-bold text-danger">
@@ -424,23 +432,28 @@ function BoardColumns({
                 onOpenCard={onOpenCard}
                 // A new note is a task. A filter for another type would hide it.
                 onAdded={() => setFilter((current) => (current === "task" ? current : null))}
+                erasing={
+                  erasing
+                    ? {
+                        cardId: erasing.id,
+                        pending: deleteCard.isPending,
+                        onConfirm: () => void confirmErase(),
+                        onCancel: () => setErasing(null),
+                      }
+                    : null
+                }
               />
             ))}
           </SortableContext>
-          <NewBoardColumn kanbanId={kanban.id} />
+          <NewBoardColumn kanbanId={kanban.id} empty={kanban.boards.length === 0} />
         </div>
       </Frame>
       <ToolLedge
         canAdd={kanban.boards.length > 0}
-        canErase={cards.size > 0}
+        canErase={cards.size > 0 && !erasing}
         filter={filter}
-        erasing={erasing}
-        erasePending={deleteCard.isPending}
-        failure={eraseFailure}
         onNewCard={startNewCard}
         onFilter={setFilter}
-        onConfirmErase={() => void confirmErase()}
-        onCancelErase={() => setErasing(null)}
       />
       <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
         {activeDrag ? <DragPreview drag={activeDrag} card={draggedCard} /> : null}
@@ -462,26 +475,39 @@ function DragPreview({ drag, card }: { drag: DragState; card: Card | undefined }
   );
 }
 
-function NewBoardColumn({ kanbanId }: { kanbanId: string }) {
+function NewBoardColumn({ kanbanId, empty }: { kanbanId: string; empty: boolean }) {
   const createBoard = useCreateBoard();
+  const [writing, setWriting] = useState(false);
   return (
     <section
       aria-label="New board"
       className="relative flex h-full min-h-0 w-[78vw] shrink-0 snap-start flex-col overflow-y-auto px-3 pt-4 sm:w-60"
     >
-      <span
-        aria-hidden="true"
-        className="absolute top-2 bottom-2 left-0 border-l-2 border-dashed border-[#a9b2ba]"
-      />
-      <h2 className="mb-3 text-lg text-muted">New board</h2>
-      <NameForm
-        label="New board name"
-        submitLabel="Add board"
-        resetOnSave
-        onSave={async (name) => {
-          await createBoard.mutateAsync({ kanbanId, name });
-        }}
-      />
+      {empty ? null : (
+        <span
+          aria-hidden="true"
+          className="absolute top-2 bottom-2 left-0 border-l-2 border-dashed border-[#a9b2ba]"
+        />
+      )}
+      <h2 className="text-xl">
+        <button type="button" className="add-column" onClick={() => setWriting(true)}>
+          <PlusIcon />
+          New board
+        </button>
+      </h2>
+      {writing || empty ? (
+        <NameForm
+          label="New board name"
+          submitLabel="Add board"
+          placeholder="Name the column…"
+          className="text-xl"
+          resetOnSave
+          onDismiss={empty ? undefined : () => setWriting(false)}
+          onSave={async (name) => {
+            await createBoard.mutateAsync({ kanbanId, name });
+          }}
+        />
+      ) : null}
     </section>
   );
 }

@@ -176,15 +176,15 @@ Load both fonts with `next/font`, so the app serves them itself.
 
 ## Layout
 
-**Board page.** From the top: the title and sprint goal, with the sprint chart at the right when sprints exist. Then the columns, equal in width, divided by marker lines. Then the tool ledge. Each column scrolls alone when it has many notes. Notes wrap inside a column, two across when the column is wide enough. Row gap 20px, column gap 12px.
+**Board page.** From the top: the title and sprint goal, with the sprint chart at the right when sprints exist. Then the columns, equal in width, divided by marker lines. Then the tool ledge. Each column scrolls alone when it has many notes. Notes wrap inside a column. A column always holds at least two notes side by side. Row gap 20px, column gap 12px.
 
 **Tool ledge.** The ledge is the toolbar. Left: the note pad (new card). Middle: the markers (filter by type). Right: the eraser (delete a card). A tool appears only when it works.
 
 **Phone.** One column fills about three quarters of the screen. Swipe moves to the next column, with scroll snap. The ledge stays at the bottom.
 
 **Other pages.** These rules extend the approved board. They are not mocked yet.
-- Every page is the enamel surface inside the same frame.
-- The Kanban list shows each Kanban as a small framed board.
+- Boards and sign-in are the enamel surface inside the same frame. The Kanban list is the wall that the boards hang on.
+- The Kanban list shows each Kanban as a small framed board with a miniature of its columns and note colours, and a tray for rename and delete.
 - Sign-in is one sheet of paper held by two magnets on the board. It has plain fields and one button.
 - Lists with many rows (Backlog, admin, audit log) are plain ruled tables on the enamel. They are not notes.
 
@@ -233,13 +233,17 @@ Marker lettering, a count, and a hand-drawn underline. A work limit is written i
 ### Tool ledge
 - **Note pad:** a stack of yellow paper labelled "New card". It lifts on hover.
 - **Marker:** a marker body with a coloured cap and the type name.
-- **Eraser:** a felt block. It asks for confirmation before it deletes.
+- **Eraser:** a felt block. The dropped note asks "Delete it?" written on the note itself, before it deletes.
 
 ### Buttons, inputs, menus, messages
 Quiet and flat. White, 1.5px ink border, 6px corners, sans type. Fields have a visible label above them and the error below them. Menus and dialogs are white sheets with a shadow. Every target is at least 44px, also when the drawn object is smaller.
 
 ### Empty, loading, and error states
-An empty column shows one dashed note outline with the action. Loading shows blank notes in the real layout, only after a short delay. An error is a sentence in red marker colour with the next step.
+Every column ends with one dashed note outline with a plus. It opens a blank note to write on. A new column and a new Kanban are also written straight on the board or the wall.
+
+**No white form boxes on a board.** Anything a user creates or renames is written where it will appear, with no box and no field label in view. Enter or leaving the line saves. Escape cancels.
+
+An empty column shows "No cards yet." above its outline. Loading shows blank notes in the real layout, only after a short delay. An error is a sentence in red marker colour with the next step.
 
 ### Motion
 State changes use 180ms ease-out. Turning a note over uses 320ms with `cubic-bezier(.16,1,.3,1)`. Only the thing that the user acted on moves. With reduced motion, nothing turns or grows.

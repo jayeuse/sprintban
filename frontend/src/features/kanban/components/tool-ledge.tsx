@@ -1,7 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 
 import { TYPE_LABEL } from "../note-facts";
-import { CARD_TYPES, type Card, type CardType } from "../schema";
+import { CARD_TYPES, type CardType } from "../schema";
 
 export const ERASER_ID = "eraser";
 
@@ -10,24 +10,14 @@ export function ToolLedge({
   canAdd,
   canErase,
   filter,
-  erasing,
-  erasePending,
-  failure,
   onNewCard,
   onFilter,
-  onConfirmErase,
-  onCancelErase,
 }: {
   canAdd: boolean;
   canErase: boolean;
   filter: CardType | null;
-  erasing: Card | null;
-  erasePending: boolean;
-  failure: string | null;
   onNewCard: () => void;
   onFilter: (filter: CardType | null) => void;
-  onConfirmErase: () => void;
-  onCancelErase: () => void;
 }) {
   if (!canAdd) return null;
 
@@ -51,33 +41,7 @@ export function ToolLedge({
           </button>
         ))}
       </div>
-      {erasing ? (
-        <div
-          role="group"
-          aria-label={`Delete "${erasing.card_name}"?`}
-          className="sheet flex flex-wrap items-center gap-2 p-2"
-        >
-          <span className="px-1 text-sm font-bold">{`Delete "${erasing.card_name}"?`}</span>
-          <button
-            type="button"
-            className="btn text-danger"
-            disabled={erasePending}
-            onClick={onConfirmErase}
-          >
-            Delete card
-          </button>
-          <button type="button" className="btn" autoFocus onClick={onCancelErase}>
-            Keep it
-          </button>
-        </div>
-      ) : canErase ? (
-        <Eraser />
-      ) : null}
-      {failure ? (
-        <p role="alert" className="w-full text-sm font-bold text-danger">
-          {failure}
-        </p>
-      ) : null}
+      {canErase ? <Eraser /> : null}
     </div>
   );
 }

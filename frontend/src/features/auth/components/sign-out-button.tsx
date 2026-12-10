@@ -34,7 +34,7 @@ export function SignOutButton() {
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <button type="button" onClick={handleClick} disabled={pending} className="btn">
+      <button type="button" onClick={handleClick} disabled={pending} className="link">
         Sign out
       </button>
       {failed ? (

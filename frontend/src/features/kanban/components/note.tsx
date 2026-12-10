@@ -45,18 +45,23 @@ export function NoteFace({ card, days }: { card: Card; days: number | null }) {
   );
 }
 
+/** The question a note asks after it is dropped on the eraser. */
+export type Erasing = { pending: boolean; onConfirm: () => void; onCancel: () => void };
+
 export function StickyNote({
   card,
   landing,
   pending,
   reducedMotion,
   onOpenCard,
+  erasing = null,
 }: {
   card: Card;
   landing: "before" | "after" | null;
   pending: boolean;
   reducedMotion: boolean;
   onOpenCard: (cardId: string) => void;
+  erasing?: Erasing | null;
 }) {
   const {
     setNodeRef,
@@ -116,6 +121,30 @@ export function StickyNote({
           disabled={pending}
           className="tape touch-none"
         />
+        {erasing ? (
+          <div role="group" aria-label={`Delete "${card.card_name}"?`} className="erase-ask">
+            <span className="font-marker text-base font-bold">Delete it?</span>
+            <button
+              type="button"
+              aria-label="Delete card"
+              className="erase-choice text-danger"
+              disabled={erasing.pending}
+              onClick={erasing.onConfirm}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              className="erase-choice"
+              autoFocus
+              onClick={erasing.onCancel}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              Keep it
+            </button>
+          </div>
+        ) : null}
         <span id={descriptionId} className="sr-only">
           {noteDescription(card.card_type, days)}
         </span>

@@ -8,14 +8,29 @@ export const nameSchema = z
 
 export const descriptionSchema = z.string().max(10000, "Use 10000 characters or fewer.");
 
-export const kanbanSchema = z.object({
-  id: z.uuid(),
-  kanban_name: z.string(),
-});
-
 export const CARD_TYPES = ["task", "bug", "story", "chore"] as const;
 
 export const cardTypeSchema = z.enum(CARD_TYPES);
+
+/** Enough of each board to draw its small picture in the list. */
+const boardPictureSchema = z.object({
+  id: z.uuid(),
+  board_name: z.string(),
+  is_done_column: z.boolean(),
+  cards: z
+    .array(z.object({ id: z.uuid(), card_type: cardTypeSchema.default("task") }))
+    .nullish()
+    .transform((cards) => cards ?? []),
+});
+
+export const kanbanSchema = z.object({
+  id: z.uuid(),
+  kanban_name: z.string(),
+  boards: z
+    .array(boardPictureSchema)
+    .nullish()
+    .transform((boards) => boards ?? []),
+});
 
 const columnEventSchema = z.object({
   event_type: z.string(),

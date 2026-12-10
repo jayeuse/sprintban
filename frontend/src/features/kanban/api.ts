@@ -87,10 +87,18 @@ function unwrap<T>(result: SupabaseResult, schema: ZodType<T>): T {
 export async function listKanbans(): Promise<Kanban[]> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
-    .select("id, kanban_name")
+    .select(
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, card_type, position))",
+    )
     .eq("is_deleted", false)
+    .eq("boards.is_deleted", false)
+    .eq("boards.cards.is_deleted", false)
     .order("created_at", { ascending: true })
-    .order("id", { ascending: true });
+    .order("id", { ascending: true })
+    .order("position", { referencedTable: "boards", ascending: true })
+    .order("id", { referencedTable: "boards", ascending: true })
+    .order("position", { referencedTable: "boards.cards", ascending: true })
+    .order("id", { referencedTable: "boards.cards", ascending: true });
 
   return unwrap(result, kanbanListSchema);
 }
