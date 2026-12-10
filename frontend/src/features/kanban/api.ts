@@ -207,6 +207,36 @@ export async function updateCard({
   return unwrap(result, z.number().int());
 }
 
+export async function moveCard({
+  id,
+  version,
+  boardId,
+  afterId,
+}: {
+  id: string;
+  version: number;
+  boardId: string;
+  afterId: string | null;
+}): Promise<number> {
+  const result = await createBrowserSupabaseClient().rpc("move_card", {
+    p_card_id: id,
+    p_version: version,
+    p_board_id: boardId,
+    p_after_id: afterId,
+  });
+
+  return unwrap(result, z.number().int());
+}
+
+export async function moveBoard(id: string, afterId: string | null): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("move_board", {
+    p_board_id: id,
+    p_after_id: afterId,
+  });
+
+  unwrap(result, z.unknown());
+}
+
 export async function deleteCard(id: string): Promise<void> {
   const result = await createBrowserSupabaseClient().rpc("delete_card", { p_card_id: id });
 

@@ -6,6 +6,7 @@ import { renderWithQuery } from "@/test/render";
 import { server } from "@/test/server";
 import { REST_URL } from "@/test/supabase";
 
+import { KanbanMovesProvider } from "../move-controller";
 import { CardDrawer } from "./card-drawer";
 
 const KANBAN_ID = "44444444-4444-4444-8444-444444444444";
@@ -471,4 +472,70 @@ test("a failed refresh keeps the typed text", async () => {
 
   expect(await screen.findByText("Could not refresh this card.")).toBeInTheDocument();
   expect(screen.getByLabelText("Card name")).toHaveValue("Mine");
+});
+
+const SECOND_CARD: CardRow = { ...CARD, id: OTHER_CARD_ID, card_name: "Other", position: 2000 };
+
+function renderWithMoves() {
+  return renderWithQuery(
+    <KanbanMovesProvider kanbanId={KANBAN_ID}>
+      <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />
+    </KanbanMovesProvider>,
+  );
+}
+
+test("a move does not let a later save overwrite a change that was not seen", async () => {
+  let card = CARD;
+  let updateBody: unknown;
+  server.use(
+    kanbanHandler(() => [card, SECOND_CARD]),
+    historyHandler(() => [CREATED]),
+    http.post(`${REST_URL}/rpc/move_card`, () => {
+      card = { ...card, version: 3 };
+      return HttpResponse.json(3);
+    }),
+    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
+      updateBody = await request.json();
+      return HttpResponse.json(
+        { code: "SB003", message: "Stale version", details: null, hint: null },
+        { status: 400 },
+      );
+    }),
+  );
+  const { user, client } = renderWithMoves();
+
+  const name = await screen.findByLabelText("Card name");
+  await user.clear(name);
+  await user.type(name, "Mine");
+  card = { ...card, description: "Changed somewhere else", version: 2 };
+  await act(() => client.invalidateQueries());
+
+  await user.selectOptions(screen.getByLabelText("Place after"), OTHER_CARD_ID);
+  await user.click(screen.getByRole("button", { name: "Move card" }));
+  await waitFor(() => expect(card.version).toBe(3));
+  await user.click(screen.getByRole("button", { name: "Save card" }));
+
+  await waitFor(() => expect(updateBody).toMatchObject({ p_version: 1 }));
+});
+
+test("a refused move says why inside the drawer", async () => {
+  server.use(
+    kanbanHandler(() => [CARD, SECOND_CARD]),
+    historyHandler(() => [CREATED]),
+    http.post(`${REST_URL}/rpc/move_card`, () =>
+      HttpResponse.json(
+        { code: "SB003", message: "Stale version", details: null, hint: null },
+        { status: 400 },
+      ),
+    ),
+  );
+  const { user } = renderWithMoves();
+
+  await user.selectOptions(await screen.findByLabelText("Place after"), OTHER_CARD_ID);
+  await user.click(screen.getByRole("button", { name: "Move card" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Card" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    '"Fix login" changed elsewhere, so it was not moved.',
+  );
 });

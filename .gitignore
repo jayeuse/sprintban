@@ -3,3 +3,10 @@
 .env.*
 !.env.example
 node_modules/
+
+# Agent skills and their local state, installed on each machine
+.agents/
+.agent/
+.claude/skills/
+.opencode/skills/
+.impeccable/
