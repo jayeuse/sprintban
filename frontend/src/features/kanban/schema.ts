@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { TAG_COLOURS } from "./card-tags";
 import { DEFAULT_TYPE_KEY, DEFAULT_TYPES, PAPERS } from "./card-types";
 
 export const nameSchema = z
@@ -70,6 +71,7 @@ export const cardSchema = z
     position: z.number().int(),
     version: z.number().int(),
     card_type: cardTypeSchema,
+    tag_ids: z.array(z.string()).default([]),
     events: z.array(columnEventSchema).nullish(),
   })
   .transform(({ events, ...card }) => ({ ...card, entered_at: enteredAt(events ?? []) }));
@@ -98,6 +100,10 @@ const cardTypeRowSchema = z
   .object({ type_key: z.string(), type_name: z.string(), paper: paperSchema })
   .transform(({ type_key, type_name, paper }) => ({ key: type_key, name: type_name, paper }));
 
+const cardTagRowSchema = z
+  .object({ tag_id: z.string(), tag_name: z.string(), colour: z.enum(TAG_COLOURS).catch("red") })
+  .transform(({ tag_id, tag_name, colour }) => ({ key: tag_id, name: tag_name, colour }));
+
 export const kanbanDetailSchema = z.object({
   id: z.uuid(),
   kanban_name: z.string(),
@@ -105,6 +111,10 @@ export const kanbanDetailSchema = z.object({
     .array(cardTypeRowSchema)
     .nullish()
     .transform((types) => (types?.length ? types : DEFAULT_TYPES)),
+  card_tags: z
+    .array(cardTagRowSchema)
+    .nullish()
+    .transform((tags) => tags ?? []),
   boards: z
     .array(boardSchema)
     .nullish()

@@ -16,6 +16,7 @@ const typeChangeSchema = changeSchema.extend({
 });
 
 const editedDetailSchema = z.object({
+  tag: z.object({ tag_name: z.string(), added: z.boolean() }).optional(),
   changes: z.object({
     card_name: changeSchema.optional(),
     description: changeSchema.optional(),
@@ -43,6 +44,8 @@ export function describeCardEvent(event: CardEvent): string {
     case "edited": {
       const parsed = editedDetailSchema.safeParse(event.event_detail);
       if (!parsed.success) return GENERIC;
+      const { tag } = parsed.data;
+      if (tag) return `${tag.added ? "Added" : "Removed"} the tag "${tag.tag_name}".`;
       const { card_name, description, card_type } = parsed.data.changes;
       if (card_type && !card_name && !description) {
         const { from, to, from_name, to_name } = card_type;

@@ -1,5 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
 
+import type { CardTag } from "../card-tags";
 import type { CardTypeInfo } from "../card-types";
 import { daysSince, noteDescription, noteTilt } from "../note-facts";
 import type { Card } from "../schema";
@@ -32,6 +33,20 @@ export function Tally({ days }: { days: number | null }) {
   );
 }
 
+/** Index tabs on the left edge. The words are also in the note's description. */
+export function TagTabs({ tags }: { tags: CardTag[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <span aria-hidden="true" className="tag-tabs">
+      {tags.map((tag) => (
+        <span key={tag.key} className={`tag-tab tag-colour tag-${tag.colour}`}>
+          <span>{tag.name}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function NoteFace({
   card,
   typeName,
@@ -60,6 +75,7 @@ export type Erasing = { pending: boolean; onConfirm: () => void; onCancel: () =>
 export function StickyNote({
   card,
   type,
+  tags,
   landing,
   pending,
   reducedMotion,
@@ -68,6 +84,7 @@ export function StickyNote({
 }: {
   card: Card;
   type: CardTypeInfo;
+  tags: CardTag[];
   landing: "before" | "after" | null;
   pending: boolean;
   reducedMotion: boolean;
@@ -110,7 +127,7 @@ export function StickyNote({
       }`}
     >
       {landing ? <span aria-hidden="true" className={`landing landing-${landing}`} /> : null}
-      <div className="note" style={{ rotate: `${noteTilt(card.id)}deg` }}>
+      <div className="note" data-tags={tags.length} style={{ rotate: `${noteTilt(card.id)}deg` }}>
         <button
           type="button"
           id={cardElementId(card.id)}
@@ -121,6 +138,7 @@ export function StickyNote({
         >
           <NoteFace card={card} typeName={type.name} days={days} />
         </button>
+        <TagTabs tags={tags} />
         <button
           type="button"
           ref={setActivatorNodeRef}
@@ -158,6 +176,7 @@ export function StickyNote({
         ) : null}
         <span id={descriptionId} className="sr-only">
           {noteDescription(type.name, days)}
+          {tags.length > 0 ? `, tags: ${tags.map((tag) => tag.name).join(", ")}` : ""}
         </span>
       </div>
     </li>

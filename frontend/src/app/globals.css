@@ -667,6 +667,144 @@
     flex: none;
   }
 
+  /* Index tabs: strong marker colours with white words. */
+  .tag-red {
+    --tag: #c62828;
+  }
+  .tag-orange {
+    --tag: #b45309;
+  }
+  .tag-green {
+    --tag: #2e7d32;
+  }
+  .tag-teal {
+    --tag: #00695c;
+  }
+  .tag-blue {
+    --tag: #1565c0;
+  }
+  .tag-violet {
+    --tag: #6a1b9a;
+  }
+  .tag-pink {
+    --tag: #ad1457;
+  }
+  .tag-black {
+    --tag: #1d232a;
+  }
+  .tag-colour {
+    background: var(--tag);
+    color: #fff;
+  }
+
+  /* Down the left edge. The note grows to hold its tabs, so short names read in full. */
+  .note[data-tags]:not([data-tags="0"]) {
+    display: grid;
+  }
+  .note > .note-face,
+  .note > .tag-tabs {
+    grid-area: 1 / 1;
+  }
+  .tag-tabs {
+    display: flex;
+    width: 18px;
+    flex-direction: column;
+    gap: 3px;
+    pointer-events: none;
+  }
+  .note > .tag-tabs {
+    position: relative;
+    z-index: 1;
+    align-self: start;
+    margin: 24px 0 8px -7px;
+  }
+  .tag-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 0;
+    border-radius: 3px 0 0 3px;
+    box-shadow: -1px 2px 3px rgb(0 0 0 / 0.3);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .tag-tab > span {
+    max-height: 60px;
+    overflow: hidden;
+    rotate: 180deg;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+  }
+  .note[data-tags]:not([data-tags="0"]) .note-face {
+    padding-left: 20px;
+  }
+  .big-note > .tag-tabs {
+    position: absolute;
+    top: 36px;
+    left: -9px;
+    width: 22px;
+    font-size: 12px;
+  }
+  .big-note > .tag-tabs .tag-tab > span {
+    max-height: none;
+  }
+
+  /* A tag to filter by, standing on the ledge. */
+  .tag-tool {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    cursor: pointer;
+    background: none;
+  }
+  .tag-tool.tag-colour {
+    background: none;
+  }
+  .tag-tool > span {
+    display: flex;
+    height: 24px;
+    align-items: center;
+    padding: 0 10px 0 14px;
+    border-radius: 3px;
+    background: var(--tag);
+    box-shadow: 0 3px 4px rgb(0 0 0 / 0.28);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 7px 50%);
+    font-size: 12px;
+    font-weight: 700;
+    transition: translate 150ms ease-out;
+  }
+  .tag-tool[aria-pressed="true"] > span {
+    translate: 0 -6px;
+  }
+  .tag-tool[aria-pressed="true"] {
+    border-bottom: 3px solid var(--ink);
+  }
+
+  /* Putting a tag on, on the back of the card. */
+  .tag-chip {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    padding: 0 14px;
+    border-radius: 4px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tag-chip:not(:has(input:checked)) {
+    border: 2px dashed var(--tag);
+    background: rgb(255 255 255 / 0.55);
+    color: var(--ink);
+  }
+  .tag-chip:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .tag-chip:has(input:focus-visible) {
+    outline: 3px solid var(--marker-blue);
+    outline-offset: 2px;
+  }
+
   /* The label editor: small pads of paper standing on the ledge. */
   .pads-editor {
     display: flex;
@@ -732,7 +870,7 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: var(--paper);
+    background: var(--paper, var(--tag));
     box-shadow: 0 2px 3px rgb(0 0 0 / 0.35);
   }
   .colour-dot:has(input:checked) > span[aria-hidden] {
