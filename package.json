@@ -1,0 +1,7 @@
+{
+  "name": "sprintban",
+  "private": true,
+  "devDependencies": {
+    "supabase": "3.5.0"
+  }
+}

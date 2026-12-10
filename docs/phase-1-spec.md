@@ -1,0 +1,91 @@
+# Phase 1: Kanban core with sign-in
+
+## Contract
+
+- **Outcome:** a signed-in user manages Kanbans, boards, and cards, and reads each card's history.
+- **Not in Phase 1:** groups, roles, permissions, assignees, `audit_log`, sprints, sign-up, user screens.
+- **Stack:** Next.js on Vercel. Supabase for sign-in and Postgres. No custom API server.
+- **Database:** one hosted project. No local Supabase on the developer machine. CI starts a temporary one.
+
+## Access
+
+| Caller | Rights |
+|---|---|
+| Not signed in (`anon`) | Nothing |
+| Signed in (`authenticated`) | Read and change every Kanban, board, and card. Read card history |
+
+- Sign-ups are off in the Supabase dashboard. The owner creates users there.
+- Every table in `public` has row level security and explicit grants.
+- The browser uses the publishable key only.
+- No role can update or delete a row in `events`.
+
+## Tables
+
+All ids are UUIDv7. All tables except `events` have `created_at`, `updated_at`, and `is_deleted`.
+`performed_by` is the last user who changed the row. It is null for the system.
+
+| Table | Columns |
+|---|---|
+| `profiles` | `id` (= `auth.users.id`), `first_name`, `middle_name`, `last_name`, `performed_by` |
+| `kanban` | `id`, `kanban_name` (1 to 200), `performed_by` |
+| `boards` | `id`, `kanban_id`, `board_name` (1 to 200), `position`, `is_done_column`, `performed_by` |
+| `cards` | `id`, `board_id`, `card_name` (1 to 200), `description`, `position`, `version`, `performed_by` |
+| `events` | `id`, `card_id`, `performed_by`, `event_type`, `event_detail` (jsonb), `created_at` |
+
+A database trigger creates the profile when a user is created. Names start empty.
+
+## Writes
+
+| Action | How | Rule |
+|---|---|---|
+| Create, rename, soft delete a Kanban | table write | A deleted Kanban hides its boards and cards |
+| Create, rename, set done flag | table write on `boards` | New board goes last |
+| Delete a board | database function | Refused while the board has cards |
+| Move a board or card | database function | Takes `after_id` (null means first), never a position |
+| Create or edit a card | database function | An edit takes `version` |
+| Delete a card | database function | Soft delete |
+
+- Positions start at 1000 with a gap of 1000. When no gap is left, renumber the list.
+- A renumber does not change `version` and writes no `events` row.
+- A card moves only between boards of its own Kanban.
+- Each create, edit, and move of a card writes one `events` row in the same transaction.
+- A stale `version` changes nothing and returns a distinct error code.
+
+## Screens
+
+- `/sign-in`: email and password.
+- `/kanbans`: list, create, rename, delete, open.
+- `/kanbans/[kanbanId]`: boards and cards, inline create, edit, and delete, drag and drop, "Move to" menu.
+- Card drawer (`?card=<id>`): edit name and description, read the history, oldest first.
+- Style: plain and neutral. From 1280px the board fills the window. On phones, columns scroll sideways.
+
+## Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| AC-1 | Without a session, every screen except `/sign-in` redirects to `/sign-in`, and the database refuses every read and write |
+| AC-2 | A sign-up request with the publishable key is refused |
+| AC-3 | Boards and cards keep their order after a reload |
+| AC-4 | A move or edit with an old `version` is refused, and the card shows the server state |
+| AC-5 | Each card create, edit, and move adds exactly one `events` row |
+| AC-6 | An update or delete on `events` fails |
+| AC-7 | A card cannot move to a board of another Kanban |
+| AC-8 | A board with cards cannot be deleted |
+| AC-9 | Drag and "Move to" work at 1280px and at 390px, with mouse, touch, and keyboard |
+
+## Slices
+
+| # | Slice | Proof |
+|---|---|---|
+| 1 | Repository, CI, empty app | CI passes, the app opens on Vercel |
+| 2 | Sign-in, `profiles`, protected pages | AC-1, AC-2 |
+| 3 | Kanbans and boards | AC-3, AC-8 |
+| 4 | Cards, history, drawer | AC-5, AC-6 |
+| 5 | Drag and drop | AC-4, AC-7, AC-9 |
+| 6 | Online check and security review | all |
+
+## Ownership during delegation
+
+- Database work: `supabase/` only.
+- Frontend work: `frontend/` only.
+- `docs/`, `.github/`, and root files: the coordinating session.

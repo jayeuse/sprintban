@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Placeholder tokens. Replace them with the project's design tokens. */
+:root {
+  --muted: #525252;
+  --danger: #b91c1c;
+  --skeleton: #e5e5e5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --muted: #a3a3a3;
+    --danger: #f87171;
+    --skeleton: #262626;
+  }
+}
+
+@theme inline {
+  --color-muted: var(--muted);
+  --color-danger: var(--danger);
+  --color-skeleton: var(--skeleton);
+}
