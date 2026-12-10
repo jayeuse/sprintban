@@ -1,7 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { z } from "zod";
 
 import { ConfirmButton } from "@/components/confirm-button";
@@ -12,10 +20,21 @@ import { KanbanApiError } from "../api";
 import { describeCardEvent } from "../events";
 import { isSameCardPlacement } from "../move-logic";
 import { useKanbanMovesContext } from "../move-controller";
+import { daysSince, TYPE_LABEL } from "../note-facts";
 import { cardHistoryQuery, kanbanDetailQuery, useDeleteCard, useUpdateCard } from "../queries";
-import { descriptionSchema, nameSchema, type Board, type Card, type KanbanDetail } from "../schema";
+import {
+  CARD_TYPES,
+  descriptionSchema,
+  nameSchema,
+  type Board,
+  type Card,
+  type CardType,
+  type KanbanDetail,
+} from "../schema";
+import { Tally } from "./note";
 
-const button = "rounded-md border px-3 py-2 text-sm disabled:opacity-50";
+/** Answers whether the note may close. It saves what was written first. */
+type CloseGuard = () => true | Promise<boolean>;
 
 function findCard(kanban: KanbanDetail | null, cardId: string): Card | null {
   if (!kanban) return null;
@@ -26,6 +45,7 @@ function findCard(kanban: KanbanDetail | null, cardId: string): Card | null {
   return null;
 }
 
+/** The open card: a large sticky note. Write on the front, turn it over for the rest. */
 export function CardDrawer({
   kanbanId,
   cardId,
@@ -35,9 +55,8 @@ export function CardDrawer({
   cardId: string;
   onClose: () => void;
 }) {
-  const id = useId();
-  const titleId = `${id}-title`;
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeGuard = useRef<CloseGuard | null>(null);
   const moves = useKanbanMovesContext();
   const boardQuery = useQuery(kanbanDetailQuery(kanbanId));
   const validCardId = z.uuid().safeParse(cardId).success;
@@ -53,101 +72,156 @@ export function CardDrawer({
     return result.data ? findCard(result.data, cardId) : null;
   }
 
+  function close() {
+    dialogRef.current?.close();
+  }
+
+  function requestClose() {
+    const answer = card && closeGuard.current ? closeGuard.current() : true;
+    if (answer === true) close();
+    else void answer.then((mayClose) => mayClose && close());
+  }
+
+  const closeButton = (
+    <button type="button" aria-label="Close card" className="link" onClick={requestClose}>
+      Close
+    </button>
+  );
+
   let content: ReactNode;
-  if (!validCardId) {
-    content = <CardNotFound />;
-  } else if (boardQuery.isPending) {
-    content = <ListSkeleton rows={4} />;
-  } else if (boardQuery.isError && boardQuery.data === undefined) {
+  if (card) {
     content = (
-      <div className="flex flex-col items-start gap-2">
-        <p role="alert">Could not load this card.</p>
-        <button type="button" className={button} onClick={() => void boardQuery.refetch()}>
-          Retry
-        </button>
-      </div>
+      <CardNote
+        key={card.id}
+        card={card}
+        boards={boardQuery.data?.boards ?? []}
+        guardRef={closeGuard}
+        closeButton={closeButton}
+        alerts={
+          <>
+            {/* A failed refresh keeps the note, so what was written is not lost. */}
+            {boardQuery.isError ? (
+              <p role="alert" className="alert-strip">
+                Could not refresh this card.
+              </p>
+            ) : null}
+            {/* The board is inert behind this modal, so a move problem shows here. */}
+            {moves?.notice ? (
+              <p role="alert" className="alert-strip">
+                {moves.notice}
+              </p>
+            ) : null}
+          </>
+        }
+        onClose={close}
+        onGone={onClose}
+        onLoadSaved={loadSavedCard}
+      />
     );
-  } else if (!card) {
-    content = <CardNotFound />;
   } else {
-    // A failed refresh keeps the form, so typed text is not lost.
+    let message: ReactNode = <CardNotFound />;
+    if (validCardId && boardQuery.isPending) {
+      message = <ListSkeleton rows={3} />;
+    } else if (validCardId && boardQuery.isError && boardQuery.data === undefined) {
+      message = (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="alert-strip">
+            Could not load this card.
+          </p>
+          <button type="button" className="btn" onClick={() => void boardQuery.refetch()}>
+            Retry
+          </button>
+        </div>
+      );
+    }
     content = (
-      <>
-        {boardQuery.isError ? (
-          <p role="alert" className="mb-4 text-sm text-danger">
-            Could not refresh this card.
+      <BigNote type="task">
+        <div className="flex justify-end">{closeButton}</div>
+        {moves?.notice ? (
+          <p role="alert" className="alert-strip">
+            {moves.notice}
           </p>
         ) : null}
-        <CardDetails
-          key={card.id}
-          card={card}
-          boards={boardQuery.data?.boards ?? []}
-          onClose={onClose}
-          onLoadSaved={loadSavedCard}
-        />
-      </>
+        {message}
+      </BigNote>
     );
   }
 
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby={titleId}
+      aria-label="Card"
       onClose={onClose}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-none border-l bg-white p-0 text-left text-current backdrop:bg-black/40 md:w-96 dark:bg-neutral-950"
+      onCancel={(event) => {
+        // Escape saves first, as Close does.
+        event.preventDefault();
+        requestClose();
+      }}
+      className="m-auto w-[min(30rem,calc(100vw-1.25rem))] max-w-none overflow-visible bg-transparent p-0 text-left text-ink backdrop:bg-[rgb(29_35_42/0.55)]"
     >
-      <div className="flex h-full flex-col">
-        <header className="flex items-center justify-between gap-3 border-b p-4">
-          <h2 id={titleId} className="text-lg font-semibold">
-            Card
-          </h2>
-          <button
-            type="button"
-            aria-label="Close card"
-            className={button}
-            onClick={() => dialogRef.current?.close()}
-          >
-            Close
-          </button>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          {/* The board is inert behind this modal, so a move problem shows here. */}
-          {moves?.notice ? (
-            <p role="alert" className="mb-4 text-sm text-danger">
-              {moves.notice}
-            </p>
-          ) : null}
-          {content}
-        </div>
-      </div>
+      {content}
     </dialog>
   );
+}
+
+function BigNote({ type, children }: { type: CardType; children: ReactNode }) {
+  return <div className={`big-note turn paper paper-${type}`}>{children}</div>;
 }
 
 function CardNotFound() {
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-base font-semibold">Card not found.</h3>
+      <h3 className="font-marker text-lg font-bold">Card not found.</h3>
       <p className="text-sm text-muted">This card does not exist or was deleted.</p>
     </div>
   );
 }
 
-function CardDetails({
+type Draft = {
+  name: string;
+  description: string;
+  type: CardType;
+  /** The server state that the writing started from. Its version goes with the save. */
+  base: Card;
+  /** Someone else changed the card. Nothing saves until the user chooses. */
+  conflict: boolean;
+};
+
+function draftOf(card: Card): Draft {
+  return {
+    name: card.card_name,
+    description: card.description,
+    type: card.card_type,
+    base: card,
+    conflict: false,
+  };
+}
+
+function isDirty({ name, description, type, base }: Draft): boolean {
+  return name !== base.card_name || description !== base.description || type !== base.card_type;
+}
+
+function CardNote({
   card,
   boards,
+  guardRef,
+  closeButton,
+  alerts,
   onClose,
+  onGone,
   onLoadSaved,
 }: {
   card: Card;
   boards: Board[];
+  guardRef: RefObject<CloseGuard | null>;
+  closeButton: ReactNode;
+  alerts: ReactNode;
   onClose: () => void;
+  onGone: () => void;
   onLoadSaved: () => Promise<Card | null>;
 }) {
   const id = useId();
-  const nameId = `${id}-name`;
   const nameErrorId = `${id}-name-error`;
-  const descriptionId = `${id}-description`;
   const descriptionErrorId = `${id}-description-error`;
   const historyId = `${id}-history`;
 
@@ -155,28 +229,34 @@ function CardDetails({
   const updateCard = useUpdateCard();
   const deleteCard = useDeleteCard();
 
-  const [name, setName] = useState(card.card_name);
-  const [description, setDescription] = useState(card.description);
-  // The server state that the typed text started from. Its version goes with the save.
-  const [base, setBase] = useState(card);
+  const [draft, setDraft] = useState(() => draftOf(card));
+  const [side, setSide] = useState<"front" | "back">("front");
   const [nameError, setNameError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [keptOpen, setKeptOpen] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(false);
-  // Follow a newer server version only while nothing is typed. Else the save must conflict.
-  if (card.version > base.version && name === base.card_name && description === base.description) {
-    setBase(card);
-    setName(card.card_name);
-    setDescription(card.description);
+
+  // The saves read this, so a save that waits for another one sees the newest text.
+  const latest = useRef(draft);
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  /** Set when the card is deleted or the writing is thrown away. */
+  const discarded = useRef(false);
+  const turnButton = useRef<HTMLButtonElement>(null);
+  const turned = useRef(false);
+
+  // Follow a newer server version only while nothing is written. Else the save must conflict.
+  if (card.version > draft.base.version && !isDirty(draft)) setDraft(draftOf(card));
+
+  function edit(change: (current: Draft) => Draft) {
+    latest.current = change(latest.current);
+    setDraft(latest.current);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function check({ name, description }: Draft) {
     const parsedName = nameSchema.safeParse(name);
     const parsedDescription = descriptionSchema.safeParse(description);
-
     setNameError(
       parsedName.success ? null : (parsedName.error.issues[0]?.message ?? "Enter a name."),
     );
@@ -185,47 +265,111 @@ function CardDetails({
         ? null
         : (parsedDescription.error.issues[0]?.message ?? "Use 10000 characters or fewer."),
     );
-    if (!parsedName.success || !parsedDescription.success) return;
+    return parsedName.success && parsedDescription.success
+      ? { name: parsedName.data, description: parsedDescription.data }
+      : null;
+  }
 
+  async function send(sent: Draft, name: string, description: string): Promise<boolean> {
     setFailure(null);
-    setConflict(false);
     setSaved(false);
     try {
-      const newVersion = await updateCard.mutateAsync({
+      const version = await updateCard.mutateAsync({
         id: card.id,
-        version: base.version,
-        name: parsedName.data,
-        description: parsedDescription.data,
+        version: sent.base.version,
+        name,
+        description,
+        // The database keeps the type when none is sent.
+        cardType: sent.type === sent.base.card_type ? undefined : sent.type,
       });
-      setBase({
-        ...base,
-        card_name: parsedName.data,
-        description: parsedDescription.data,
-        version: newVersion,
-      });
-      // Text typed while the save ran stays.
-      setName((current) => (current === name ? parsedName.data : current));
+      edit((current) => ({
+        ...current,
+        conflict: false,
+        // Text written while the save ran stays.
+        name: current.name === sent.name ? name : current.name,
+        description: current.description === sent.description ? description : current.description,
+        base: { ...current.base, card_name: name, description, card_type: sent.type, version },
+      }));
       setSaved(true);
+      setKeptOpen(false);
+      return true;
     } catch (error) {
       if (error instanceof KanbanApiError && error.code === "SB003") {
-        setConflict(true);
+        edit((current) => ({ ...current, conflict: true }));
         setFailure("This card changed elsewhere, so your edit was not saved.");
-        // The user now knows about the other change, so saving again may replace it.
         const refreshed = await onLoadSaved();
-        if (refreshed) setBase(refreshed);
+        if (refreshed) edit((current) => ({ ...current, base: refreshed }));
       } else if (error instanceof KanbanApiError && error.code === "SB001") {
+        discarded.current = true;
         setFailure("This card is no longer there.");
       } else {
         setFailure("Could not save the card. Try again.");
       }
+      return false;
     }
+  }
+
+  /** `overwrite` is the user's choice to keep their text after a conflict. */
+  function save(overwrite = false): true | Promise<boolean> {
+    if (inFlight.current) {
+      return inFlight.current.then((ok) => (ok ? save(overwrite) : false));
+    }
+    const current = latest.current;
+    if (discarded.current || !isDirty(current)) return true;
+    if (current.conflict && !overwrite) return Promise.resolve(false);
+    const parsed = check(current);
+    if (!parsed) return Promise.resolve(false);
+
+    const request = send(current, parsed.name, parsed.description).finally(() => {
+      inFlight.current = null;
+    });
+    inFlight.current = request;
+    return request;
+  }
+
+  const saveLatest = useRef(save);
+  useEffect(() => {
+    latest.current = draft;
+    saveLatest.current = save;
+    guardRef.current = () => {
+      const answer = save();
+      if (answer === true) return true;
+      return answer.then((ok) => {
+        setKeptOpen(!ok);
+        return ok;
+      });
+    };
+  });
+
+  // Leaving by the browser's Back button removes the note without a close.
+  useEffect(() => () => void saveLatest.current(), []);
+
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      if (!discarded.current && isDirty(latest.current)) event.preventDefault();
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  useEffect(() => {
+    if (turned.current) turnButton.current?.focus();
+  }, [side]);
+
+  function turn(next: "front" | "back") {
+    // A name or description that cannot be saved stays in view.
+    if (next === "back" && !check(latest.current)) return;
+    turned.current = true;
+    setSide(next);
+    void save();
   }
 
   async function handleDelete() {
     setFailure(null);
     try {
       await deleteCard.mutateAsync(card.id);
-      onClose();
+      discarded.current = true;
+      onGone();
     } catch (error) {
       if (error instanceof KanbanApiError && error.code === "SB001") {
         setFailure("This card is no longer there.");
@@ -243,161 +387,275 @@ function CardDetails({
         setFailure("This card is no longer there.");
         return;
       }
-      setName(refreshed.card_name);
-      setDescription(refreshed.description);
-      setBase(refreshed);
-      setConflict(false);
+      edit(() => draftOf(refreshed));
+      setNameError(null);
+      setDescriptionError(null);
       setFailure(null);
       setSaved(false);
+      setKeptOpen(false);
       await history.refetch();
     } finally {
       setLoadingSaved(false);
     }
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={nameId} className="text-sm font-medium">
-          Card name
-        </label>
-        <input
-          id={nameId}
-          name="card_name"
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            setNameError(null);
-            setSaved(false);
-          }}
-          aria-invalid={nameError ? true : undefined}
-          aria-describedby={nameError ? nameErrorId : undefined}
-          className="w-full rounded-md border px-3 py-2"
-        />
-        {nameError ? (
-          <p id={nameErrorId} role="alert" className="text-sm text-danger">
-            {nameError}
-          </p>
-        ) : null}
-      </div>
+  function handleNameKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.currentTarget.form?.querySelector<HTMLTextAreaElement>("[name=description]")?.focus();
+  }
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={descriptionId} className="text-sm font-medium">
-          Description
-        </label>
-        <textarea
-          id={descriptionId}
-          name="description"
-          rows={8}
-          value={description}
-          onChange={(event) => {
-            setDescription(event.target.value);
-            setDescriptionError(null);
-            setSaved(false);
-          }}
-          aria-invalid={descriptionError ? true : undefined}
-          aria-describedby={descriptionError ? descriptionErrorId : undefined}
-          className="w-full rounded-md border px-3 py-2"
-        />
-        {descriptionError ? (
-          <p id={descriptionErrorId} role="alert" className="text-sm text-danger">
-            {descriptionError}
-          </p>
-        ) : null}
-      </div>
+  const days = daysSince(draft.base.entered_at);
+  const boardName = boards.find((board) => board.id === card.board_id)?.board_name;
+  const dirty = isDirty(draft);
 
+  const notices = (
+    <>
+      {alerts}
       {failure ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="alert-strip">
           {failure}
         </p>
       ) : null}
-
-      {conflict ? (
+      {draft.conflict ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn"
+            disabled={loadingSaved}
+            onClick={() => void save(true)}
+          >
+            Keep my text
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={loadingSaved}
+            onClick={() => void handleLoadSaved()}
+          >
+            Load saved version
+          </button>
+        </div>
+      ) : null}
+      {keptOpen ? (
         <button
           type="button"
-          className="self-start underline"
-          disabled={loadingSaved}
-          onClick={() => void handleLoadSaved()}
-        >
-          Load saved version
-        </button>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={updateCard.isPending} className={button}>
-          Save card
-        </button>
-        <ConfirmButton
-          label="Delete"
-          question={`Delete "${card.card_name}"?`}
-          confirmLabel="Delete card"
-          pending={deleteCard.isPending}
-          onConfirm={() => {
-            void handleDelete();
+          className="link self-start"
+          onClick={() => {
+            discarded.current = true;
+            onClose();
           }}
-        />
-      </div>
-
-      {saved ? (
-        <p role="status" className="text-sm text-muted">
-          Saved.
-        </p>
+        >
+          Close without saving
+        </button>
       ) : null}
+    </>
+  );
 
-      <MoveCardSection
-        card={card}
-        boards={boards}
-        onMoved={(version, boardId) => {
-          // Only if the form was current. Else the next save must still conflict.
-          setBase((current) =>
-            current.version === version - 1 ? { ...current, version, board_id: boardId } : current,
-          );
-        }}
-      />
+  if (side === "front") {
+    return (
+      <BigNote key="front" type={draft.type}>
+        <div className="flex justify-end">{closeButton}</div>
+        {notices}
+        <form
+          className="-mx-2 flex min-h-0 flex-1 flex-col gap-2"
+          onSubmit={(event) => event.preventDefault()}
+          onBlur={(event) => {
+            // Moving between the name and the description is still writing.
+            if (!event.currentTarget.contains(event.relatedTarget)) void save();
+          }}
+        >
+          <div
+            className="grow-field font-marker text-2xl leading-tight font-bold"
+            data-value={draft.name}
+          >
+            <textarea
+              name="card_name"
+              aria-label="Card name"
+              rows={1}
+              value={draft.name}
+              onKeyDown={handleNameKeyDown}
+              onChange={(event) => {
+                const name = event.target.value.replace(/[\r\n]+/g, " ");
+                edit((current) => ({ ...current, name }));
+                setNameError(null);
+                setSaved(false);
+              }}
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? nameErrorId : undefined}
+              className="writing-field"
+            />
+          </div>
+          {nameError ? (
+            <p id={nameErrorId} role="alert" className="alert-strip">
+              {nameError}
+            </p>
+          ) : null}
+          <textarea
+            name="description"
+            aria-label="Description"
+            placeholder="Write the details here…"
+            value={draft.description}
+            onChange={(event) => {
+              const description = event.target.value;
+              edit((current) => ({ ...current, description }));
+              setDescriptionError(null);
+              setSaved(false);
+            }}
+            aria-invalid={descriptionError ? true : undefined}
+            aria-describedby={descriptionError ? descriptionErrorId : undefined}
+            className="writing-field font-marker min-h-24 flex-1 text-lg leading-relaxed"
+          />
+          {descriptionError ? (
+            <p id={descriptionErrorId} role="alert" className="alert-strip">
+              {descriptionError}
+            </p>
+          ) : null}
+        </form>
+        <footer className="flex items-end justify-between gap-3">
+          <div className="flex flex-col gap-1 text-sm font-bold">
+            <Tally days={days} />
+            <span>{TYPE_LABEL[draft.type]}</span>
+          </div>
+          <p role="status" className="flex-1 pb-0.5 text-center text-sm text-muted">
+            {updateCard.isPending ? "Saving…" : dirty ? "Not saved yet" : saved ? "Saved." : ""}
+          </p>
+          <button type="button" ref={turnButton} className="turn-over" onClick={() => turn("back")}>
+            Turn over
+          </button>
+        </footer>
+      </BigNote>
+    );
+  }
 
-      <section aria-labelledby={historyId} className="flex flex-col gap-2 border-t pt-4">
-        <h3 id={historyId} className="font-medium">
-          History
-        </h3>
-        {history.isPending ? (
-          <p role="status" aria-label="Loading history" className="text-sm text-muted">
-            Loading history…
+  return (
+    <BigNote key="back" type={draft.type}>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" ref={turnButton} className="link" onClick={() => turn("front")}>
+          Turn back
+        </button>
+        {closeButton}
+      </div>
+      {notices}
+      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-1">
+        {boardName ? (
+          <p className="font-marker text-lg font-bold">
+            {days === null
+              ? `In "${boardName}"`
+              : days === 0
+                ? `In "${boardName}" since today`
+                : `In "${boardName}" for ${days} ${days === 1 ? "day" : "days"}`}
           </p>
         ) : null}
-        {history.isError ? (
-          <div className="flex flex-col items-start gap-2">
-            <p role="alert">Could not load the history.</p>
-            <button type="button" className={button} onClick={() => void history.refetch()}>
-              Retry history
-            </button>
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-bold">Paper</legend>
+          <div className="flex flex-wrap gap-3">
+            {CARD_TYPES.map((option) => (
+              <label key={option} className={`swatch paper paper-${option}`}>
+                <input
+                  type="radio"
+                  name="card_type"
+                  value={option}
+                  checked={draft.type === option}
+                  onChange={() => {
+                    edit((current) => ({ ...current, type: option }));
+                    setSaved(false);
+                    void save();
+                  }}
+                  className="sr-only"
+                />
+                {TYPE_LABEL[option]}
+              </label>
+            ))}
           </div>
-        ) : null}
-        {history.isSuccess ? (
-          history.data.length === 0 ? (
-            <p className="text-sm text-muted">No history yet.</p>
-          ) : (
-            <ol aria-label="Card history" className="flex flex-col gap-3">
-              {history.data.map((event) => (
-                <li key={event.id} className="flex flex-col gap-1 text-sm">
-                  <span>{describeCardEvent(event)}</span>
-                  <LocalTime iso={event.created_at} />
-                </li>
-              ))}
-            </ol>
-          )
-        ) : null}
-      </section>
-    </form>
+        </fieldset>
+
+        <MoveCardSection
+          card={card}
+          boards={boards}
+          busy={updateCard.isPending}
+          onMoved={(version, boardId) => {
+            // Only if the writing was current. Else the next save must still conflict.
+            edit((current) =>
+              current.base.version === version - 1
+                ? { ...current, base: { ...current.base, version, board_id: boardId } }
+                : current,
+            );
+          }}
+        />
+
+        <section
+          aria-labelledby={historyId}
+          className="flex flex-col gap-2 border-t-2 border-ink/25 pt-4"
+        >
+          <h3 id={historyId} className="font-marker text-lg font-bold">
+            Where it has been
+          </h3>
+          {history.isPending ? (
+            <p role="status" aria-label="Loading history" className="text-sm text-muted">
+              Loading history…
+            </p>
+          ) : null}
+          {history.isError ? (
+            <div className="flex flex-col items-start gap-2">
+              <p role="alert" className="alert-strip">
+                Could not load the history.
+              </p>
+              <button type="button" className="btn" onClick={() => void history.refetch()}>
+                Retry history
+              </button>
+            </div>
+          ) : null}
+          {history.isSuccess ? (
+            history.data.length === 0 ? (
+              <p className="text-sm text-muted">No history yet.</p>
+            ) : (
+              <ol
+                aria-label="Card history"
+                className="ml-1.5 flex flex-col gap-3 border-l-2 border-ink pl-4"
+              >
+                {history.data.map((event) => (
+                  <li key={event.id} className="relative flex flex-col gap-1 text-sm">
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 -left-[22px] h-2.5 w-2.5 rounded-full bg-ink"
+                    />
+                    <span>{describeCardEvent(event)}</span>
+                    <LocalTime iso={event.created_at} />
+                  </li>
+                ))}
+              </ol>
+            )
+          ) : null}
+        </section>
+
+        <div className="border-t-2 border-ink/25 pt-4">
+          <ConfirmButton
+            label="Delete"
+            question={`Delete "${card.card_name}"?`}
+            confirmLabel="Delete card"
+            pending={deleteCard.isPending}
+            onConfirm={() => {
+              void handleDelete();
+            }}
+          />
+        </div>
+      </div>
+    </BigNote>
   );
 }
 
 function MoveCardSection({
   card,
   boards,
+  busy,
   onMoved,
 }: {
   card: Card;
   boards: Board[];
+  /** Writing that is still being saved would make the move out of date. */
+  busy: boolean;
   onMoved: (version: number, boardId: string) => void;
 }) {
   const id = useId();
@@ -439,8 +697,11 @@ function MoveCardSection({
   }
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t pt-4">
-      <h3 id={titleId} className="font-medium">
+    <section
+      aria-labelledby={titleId}
+      className="flex flex-col gap-2 border-t-2 border-ink/25 pt-4"
+    >
+      <h3 id={titleId} className="font-marker text-lg font-bold">
         Move card
       </h3>
       <div className="flex flex-col gap-1">
@@ -455,7 +716,7 @@ function MoveCardSection({
             setAfterId("");
           }}
           disabled={pending}
-          className="w-full rounded-md border px-3 py-2"
+          className="line-field"
         >
           {boards.map((board) => (
             <option key={board.id} value={board.id}>
@@ -473,7 +734,7 @@ function MoveCardSection({
           value={selectedAfterId}
           onChange={(event) => setAfterId(event.target.value)}
           disabled={pending}
-          className="w-full rounded-md border px-3 py-2"
+          className="line-field"
         >
           <option value="">First</option>
           {places.map((item) => (
@@ -485,8 +746,8 @@ function MoveCardSection({
       </div>
       <button
         type="button"
-        className="self-start rounded-md border px-3 py-2 text-sm disabled:opacity-50"
-        disabled={pending || unchanged}
+        className="btn self-start"
+        disabled={pending || busy || unchanged}
         onClick={() => void handleMove()}
       >
         {pending ? "Moving…" : "Move card"}

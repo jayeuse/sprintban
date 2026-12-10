@@ -34,12 +34,7 @@ export function SignOutButton() {
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={pending}
-        className="rounded-md border px-3 py-2"
-      >
+      <button type="button" onClick={handleClick} disabled={pending} className="btn">
         Sign out
       </button>
       {failed ? (

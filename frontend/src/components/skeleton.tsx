@@ -15,7 +15,7 @@ export function ListSkeleton({ rows = 3, delayMs = 200 }: { rows?: number; delay
     <div role="status" aria-label="Loading" className="flex flex-col gap-2">
       {visible &&
         Array.from({ length: rows }, (_, index) => (
-          <div key={index} className="h-16 rounded-md bg-skeleton" />
+          <div key={index} className="blank-note min-h-16" />
         ))}
     </div>
   );
@@ -40,7 +40,7 @@ export function BoardSkeleton({
     <div role="status" aria-label="Loading" className="flex gap-4 overflow-hidden p-4">
       {visible &&
         Array.from({ length: columns }, (_, index) => (
-          <div key={index} className="h-64 w-[85vw] shrink-0 rounded-md bg-skeleton xl:w-80" />
+          <div key={index} className="blank-note h-40 w-[40vw] shrink-0 sm:w-40" />
         ))}
     </div>
   );

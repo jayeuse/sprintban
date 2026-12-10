@@ -10,6 +10,7 @@ import {
   kanbanDetailSchema,
   kanbanListSchema,
   type CardEvent,
+  type CardType,
   type Kanban,
   type KanbanDetail,
 } from "./schema";
@@ -127,12 +128,14 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
     .select(
-      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version))",
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, events(event_type, event_detail, created_at)))",
     )
     .eq("id", id)
     .eq("is_deleted", false)
     .eq("boards.is_deleted", false)
     .eq("boards.cards.is_deleted", false)
+    // Only these can date a card's arrival in its column.
+    .in("boards.cards.events.event_type", ["created", "moved"])
     .order("position", { referencedTable: "boards", ascending: true })
     .order("id", { referencedTable: "boards", ascending: true })
     .order("position", { referencedTable: "boards.cards", ascending: true })
@@ -191,17 +194,21 @@ export async function updateCard({
   version,
   name,
   description,
+  cardType,
 }: {
   id: string;
   version: number;
   name: string;
   description: string;
+  /** Left out when unchanged: the database then keeps the type. */
+  cardType?: CardType;
 }): Promise<number> {
   const result = await createBrowserSupabaseClient().rpc("update_card", {
     p_card_id: id,
     p_version: version,
     p_card_name: name,
     p_description: description,
+    ...(cardType ? { p_card_type: cardType } : {}),
   });
 
   return unwrap(result, z.number().int());

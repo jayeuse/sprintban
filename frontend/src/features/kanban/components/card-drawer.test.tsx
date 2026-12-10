@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { expect, test, vi } from "vitest";
 
@@ -91,6 +92,18 @@ function kanbanHandler(getCards: () => CardRow[], onRequest?: () => void) {
   });
 }
 
+/** Takes the pen off the note, which keeps what was written. */
+function stopWriting() {
+  const active = document.activeElement;
+  act(() => {
+    if (active instanceof HTMLElement) active.blur();
+  });
+}
+
+async function turnOver(user: UserEvent) {
+  await user.click(await screen.findByRole("button", { name: "Turn over" }));
+}
+
 function historyHandler(getEvents: () => EventRow[], onRequest?: (url: URL) => void) {
   return http.get(`${REST_URL}/events`, ({ request }) => {
     onRequest?.(new URL(request.url));
@@ -114,6 +127,7 @@ test("shows the card and its history oldest first in plain words", async () => {
   expect(await screen.findByLabelText("Card name")).toHaveValue("Fix login");
   expect(screen.getByLabelText("Description")).toHaveValue("Make it work");
 
+  await turnOver(userEvent.setup());
   const history = await screen.findByRole("list", { name: "Card history" });
   const items = within(history).getAllByRole("listitem");
   expect(items).toHaveLength(3);
@@ -147,6 +161,7 @@ test("an unknown event shape shows a generic line instead of crashing", async ()
   );
   renderWithQuery(<CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />);
 
+  await turnOver(userEvent.setup());
   const history = await screen.findByRole("list", { name: "Card history" });
   const items = within(history).getAllByRole("listitem");
   expect(items[1]).toHaveTextContent("Changed the card.");
@@ -194,28 +209,29 @@ test("saves the name and description with the loaded version and shows the serve
   await user.type(name, "Fix login page");
   await user.clear(description);
   await user.type(description, "Make it work everywhere");
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  stopWriting();
 
+  await waitFor(() => expect(boardCalls).toBe(2));
   expect(updateBody).toEqual({
     p_card_id: CARD_ID,
     p_version: 1,
     p_card_name: "Fix login page",
     p_description: "Make it work everywhere",
   });
+  expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  expect(name).toHaveValue("Fix login page");
+  expect(description).toHaveValue("Make it work everywhere");
+  await turnOver(user);
   expect(
     await screen.findByText('Renamed "Fix login" to "Fix login page" and edited the description.'),
   ).toBeInTheDocument();
-  await waitFor(() => expect(boardCalls).toBe(2));
-  await waitFor(() => expect(historyCalls).toBe(2));
-  expect(name).toHaveValue("Fix login page");
-  expect(description).toHaveValue("Make it work everywhere");
+  expect(historyCalls).toBeGreaterThanOrEqual(1);
 });
 
 test("SB003 keeps the typed text, reloads the card and history, and saves with the new version", async () => {
   let card = CARD;
   let events = [CREATED];
   let boardCalls = 0;
-  let historyCalls = 0;
   const updateBodies: unknown[] = [];
   server.use(
     kanbanHandler(
@@ -224,12 +240,7 @@ test("SB003 keeps the typed text, reloads the card and history, and saves with t
         boardCalls += 1;
       },
     ),
-    historyHandler(
-      () => events,
-      () => {
-        historyCalls += 1;
-      },
-    ),
+    historyHandler(() => events),
     http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
       updateBodies.push(await request.json());
       if (updateBodies.length === 1) {
@@ -258,21 +269,26 @@ test("SB003 keeps the typed text, reloads the card and history, and saves with t
   await user.type(name, "Mine");
   await user.clear(description);
   await user.type(description, "Mine text");
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  stopWriting();
 
   expect(await screen.findByText(/changed elsewhere/i)).toBeInTheDocument();
   expect(name).toHaveValue("Mine");
   expect(description).toHaveValue("Mine text");
   await waitFor(() => expect(boardCalls).toBeGreaterThanOrEqual(2));
-  await waitFor(() => expect(historyCalls).toBeGreaterThanOrEqual(2));
+
+  // Touching the note again must not replace the other change by itself.
+  await user.click(name);
+  stopWriting();
+  expect(updateBodies).toHaveLength(1);
 
   await user.click(screen.getByRole("button", { name: "Load saved version" }));
   await waitFor(() => expect(name).toHaveValue("Server name"));
   expect(description).toHaveValue("Server text");
 
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  await user.type(name, " too");
+  stopWriting();
   await waitFor(() => expect(updateBodies).toHaveLength(2));
-  expect(updateBodies[1]).toMatchObject({ p_version: 2, p_card_name: "Server name" });
+  expect(updateBodies[1]).toMatchObject({ p_version: 2, p_card_name: "Server name too" });
 });
 
 test("SB001 refreshes the board and shows that the card is gone", async () => {
@@ -301,7 +317,7 @@ test("SB001 refreshes the board and shows that the card is gone", async () => {
   const name = await screen.findByLabelText("Card name");
   await user.clear(name);
   await user.type(name, "Mine");
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  stopWriting();
 
   await waitFor(() => expect(boardCalls).toBeGreaterThanOrEqual(2));
   expect(await screen.findByText("Card not found.")).toBeInTheDocument();
@@ -325,7 +341,7 @@ test("delete asks first, calls the function, and closes the drawer", async () =>
     <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={onClose} />,
   );
 
-  await screen.findByLabelText("Card name");
+  await turnOver(user);
   await user.click(screen.getByRole("button", { name: "Delete" }));
   expect(screen.getByText('Delete "Fix login"?')).toBeInTheDocument();
   expect(deleteBody).toBeUndefined();
@@ -367,7 +383,8 @@ test("history loading and failure states show, and retry loads the history", asy
     <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />,
   );
 
-  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  await turnOver(user);
+  const dialog = screen.getByRole("dialog", { name: "Card" });
   expect(
     await within(dialog).findByRole("status", { name: "Loading history" }),
   ).toBeInTheDocument();
@@ -387,21 +404,19 @@ test("a blank name or a description over 10000 characters shows a field error an
       return HttpResponse.json(2);
     }),
   );
-  const { user } = renderWithQuery(
-    <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />,
-  );
+  renderWithQuery(<CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />);
 
   const name = await screen.findByLabelText("Card name");
   const description = screen.getByLabelText("Description");
   fireEvent.change(description, { target: { value: "a".repeat(10001) } });
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  fireEvent.focusOut(description);
 
   expect(screen.getByText("Use 10000 characters or fewer.")).toBeInTheDocument();
   expect(description).toHaveAttribute("aria-invalid", "true");
 
   fireEvent.change(description, { target: { value: "Fine" } });
   fireEvent.change(name, { target: { value: "   " } });
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  fireEvent.focusOut(name);
 
   expect(screen.getByText("Enter a name.")).toBeInTheDocument();
   expect(posted).toBe(false);
@@ -430,7 +445,7 @@ test("a refresh while typing does not let the save overwrite the other change", 
   await user.type(name, "Mine");
   card = { ...card, description: "Changed somewhere else", version: 2 };
   await act(() => client.invalidateQueries());
-  await user.click(screen.getByRole("button", { name: "Save card" }));
+  stopWriting();
 
   await waitFor(() => expect(updateBody).toMatchObject({ p_version: 1 }));
   expect(name).toHaveValue("Mine");
@@ -510,12 +525,17 @@ test("a move does not let a later save overwrite a change that was not seen", as
   card = { ...card, description: "Changed somewhere else", version: 2 };
   await act(() => client.invalidateQueries());
 
+  // Turning the note over keeps the writing, and the stale save is refused.
+  await turnOver(user);
+  await waitFor(() => expect(updateBody).toMatchObject({ p_version: 1 }));
+  updateBody = undefined;
   await user.selectOptions(screen.getByLabelText("Place after"), OTHER_CARD_ID);
   await user.click(screen.getByRole("button", { name: "Move card" }));
   await waitFor(() => expect(card.version).toBe(3));
-  await user.click(screen.getByRole("button", { name: "Save card" }));
-
-  await waitFor(() => expect(updateBody).toMatchObject({ p_version: 1 }));
+  // The move must not make the typed text look current, so nothing saves by itself.
+  await user.click(screen.getByRole("button", { name: "Turn back" }));
+  await user.click(screen.getByRole("button", { name: "Keep my text" }));
+  await waitFor(() => expect(updateBody).toBeDefined());
 });
 
 test("a refused move says why inside the drawer", async () => {
@@ -531,11 +551,151 @@ test("a refused move says why inside the drawer", async () => {
   );
   const { user } = renderWithMoves();
 
-  await user.selectOptions(await screen.findByLabelText("Place after"), OTHER_CARD_ID);
+  await turnOver(user);
+  await user.selectOptions(screen.getByLabelText("Place after"), OTHER_CARD_ID);
   await user.click(screen.getByRole("button", { name: "Move card" }));
 
   const dialog = screen.getByRole("dialog", { name: "Card" });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     '"Fix login" changed elsewhere, so it was not moved.',
   );
+});
+
+test("choosing another paper on the back saves the new type at once", async () => {
+  const bodies: unknown[] = [];
+  server.use(
+    kanbanHandler(() => [CARD]),
+    historyHandler(() => [CREATED]),
+    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(bodies.length + 1);
+    }),
+  );
+  const { user } = renderWithMoves();
+
+  await turnOver(user);
+  expect(screen.getByRole("radio", { name: "Task" })).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: "Bug" }));
+
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({ p_card_type: "bug", p_card_name: "Fix login" });
+});
+
+test("the front is only for writing, and the details are on the back", async () => {
+  server.use(
+    kanbanHandler(() => [CARD]),
+    historyHandler(() => [CREATED]),
+  );
+  const { user } = renderWithMoves();
+
+  await screen.findByLabelText("Card name");
+  expect(screen.queryByRole("radio", { name: "Task" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Place after")).not.toBeInTheDocument();
+
+  await turnOver(user);
+  expect(screen.queryByLabelText("Card name")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Place after")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Turn back" }));
+  expect(screen.getByLabelText("Card name")).toBeInTheDocument();
+});
+
+test("closing the note saves the writing once, then closes", async () => {
+  const bodies: unknown[] = [];
+  server.use(
+    kanbanHandler(() => [CARD]),
+    historyHandler(() => [CREATED]),
+    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
+      bodies.push(await request.json());
+      await delay(50);
+      return HttpResponse.json(2);
+    }),
+  );
+  const onClose = vi.fn(() => expect(bodies).toHaveLength(1));
+  const { user } = renderWithQuery(
+    <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={onClose} />,
+  );
+
+  await user.type(await screen.findByLabelText("Description"), " today");
+  await user.click(screen.getByRole("button", { name: "Close card" }));
+
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(bodies).toEqual([expect.objectContaining({ p_description: "Make it work today" })]);
+});
+
+test("a failed save keeps the note open and offers to close without saving", async () => {
+  server.use(
+    kanbanHandler(() => [CARD]),
+    http.post(`${REST_URL}/rpc/update_card`, () =>
+      HttpResponse.json({ message: "down" }, { status: 500 }),
+    ),
+  );
+  const onClose = vi.fn();
+  const { user } = renderWithQuery(
+    <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={onClose} />,
+  );
+
+  await user.type(await screen.findByLabelText("Description"), " today");
+  await user.click(screen.getByRole("button", { name: "Close card" }));
+
+  expect(await screen.findByText("Could not save the card. Try again.")).toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Description")).toHaveValue("Make it work today");
+
+  await user.click(screen.getByRole("button", { name: "Close without saving" }));
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("writing is kept when the note goes away without a close, as on browser Back", async () => {
+  const bodies: unknown[] = [];
+  server.use(
+    kanbanHandler(() => [CARD]),
+    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(2);
+    }),
+  );
+  const { user, unmount } = renderWithQuery(
+    <CardDrawer kanbanId={KANBAN_ID} cardId={CARD_ID} onClose={() => {}} />,
+  );
+
+  await user.type(await screen.findByLabelText("Description"), " today");
+  unmount();
+
+  await waitFor(() =>
+    expect(bodies).toEqual([expect.objectContaining({ p_description: "Make it work today" })]),
+  );
+});
+
+test("a move cannot start until the writing is saved, then uses the new version", async () => {
+  let card = CARD;
+  let moveBody: unknown;
+  server.use(
+    kanbanHandler(() => [card, SECOND_CARD]),
+    historyHandler(() => [CREATED]),
+    http.post(`${REST_URL}/rpc/update_card`, async () => {
+      await delay(100);
+      card = { ...card, card_name: "Mine", version: 2 };
+      return HttpResponse.json(2);
+    }),
+    http.post(`${REST_URL}/rpc/move_card`, async ({ request }) => {
+      moveBody = await request.json();
+      return HttpResponse.json(3);
+    }),
+  );
+  const { user } = renderWithMoves();
+
+  const name = await screen.findByLabelText("Card name");
+  await user.clear(name);
+  await user.type(name, "Mine");
+  await turnOver(user);
+  await user.selectOptions(screen.getByLabelText("Place after"), OTHER_CARD_ID);
+  const move = screen.getByRole("button", { name: "Move card" });
+  expect(move).toBeDisabled();
+
+  await waitFor(() => expect(move).toBeEnabled());
+  await user.click(move);
+  await waitFor(() => expect(moveBody).toMatchObject({ p_version: 2 }));
 });

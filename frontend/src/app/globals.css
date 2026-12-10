@@ -1,22 +1,601 @@
 @import "tailwindcss";
 
-/* Placeholder tokens. Replace them with the project's design tokens. */
+/* The Studio Whiteboard. See DESIGN.md at the repository root. */
 :root {
-  --muted: #525252;
-  --danger: #b91c1c;
-  --skeleton: #e5e5e5;
-}
+  color-scheme: light;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --muted: #a3a3a3;
-    --danger: #f87171;
-    --skeleton: #262626;
-  }
+  --board: #f6f8f9;
+  --ink: #1d232a;
+  --ink-soft: #4a545e;
+  --ink-line: #2a323c;
+  --marker-blue: #1c5f9e;
+  --marker-red: #b3261e;
+  --flag-red: #cc2b24;
+  --note-yellow: #ffe45c;
+  --note-pink: #ff9ec0;
+  --note-blue: #9ddcff;
+  --note-green: #c4ea6b;
+  --felt: #3a4450;
+  --wall: #d8dde1;
+
+  --shadow-note: 0 1px 2px rgb(0 0 0 / 0.2), 0 15px 15px -11px rgb(25 35 50 / 0.6);
+  --shadow-frame: 0 14px 26px -14px rgb(0 0 0 / 0.55);
 }
 
 @theme inline {
-  --color-muted: var(--muted);
-  --color-danger: var(--danger);
-  --color-skeleton: var(--skeleton);
+  --color-board: var(--board);
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-soft);
+  --color-danger: var(--marker-red);
+  --color-marker: var(--marker-blue);
+  --font-marker: var(--font-shantell), "Comic Sans MS", cursive;
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--wall);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-marker);
+    font-weight: 700;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--marker-blue);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--note-yellow);
+  }
+}
+
+@layer components {
+  /* Frame and enamel */
+  .frame {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    padding: 6px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #e9edf0, #9aa3ab 28%, #d6dbe0 50%, #8d969e 76%, #c9cfd4);
+    box-shadow: var(--shadow-frame);
+  }
+
+  .surface {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    border-radius: 4px;
+    background:
+      radial-gradient(120% 70% at 18% 0, #fff 0, transparent 55%),
+      radial-gradient(90% 80% at 100% 100%, #e8edf1 0, transparent 60%), var(--board);
+    box-shadow: inset 0 0 14px rgb(60 75 90 / 0.18);
+  }
+
+  /* A kanban in the list is a small framed board. */
+  .mini-board {
+    display: flex;
+    min-height: 11rem;
+    flex-direction: column;
+    padding: 7px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #e9edf0, #9aa3ab 28%, #d6dbe0 50%, #8d969e 76%, #c9cfd4);
+    box-shadow: var(--shadow-frame);
+  }
+
+  @media (min-width: 640px) {
+    .frame {
+      padding: 12px;
+      border-radius: 14px;
+    }
+  }
+
+  /* Paper */
+  .paper-task {
+    --paper: var(--note-yellow);
+  }
+  .paper-bug {
+    --paper: var(--note-pink);
+  }
+  .paper-story {
+    --paper: var(--note-blue);
+  }
+  .paper-chore {
+    --paper: var(--note-green);
+  }
+
+  .paper {
+    background:
+      linear-gradient(
+        180deg,
+        rgb(0 0 0 / 0.07) 0,
+        rgb(255 255 255 / 0.16) 22px,
+        transparent 55%,
+        rgb(255 255 255 / 0.22)
+      ),
+      var(--paper);
+    box-shadow: var(--shadow-note);
+  }
+
+  .note {
+    position: relative;
+    width: 100%;
+    max-width: 168px;
+    transition:
+      scale 180ms ease-out,
+      filter 180ms ease-out;
+  }
+
+  .note:hover,
+  .note:focus-within {
+    scale: 1.04;
+    z-index: 5;
+  }
+
+  .note-face {
+    display: flex;
+    width: 100%;
+    min-height: 132px;
+    flex-direction: column;
+    gap: 8px;
+    padding: 20px 11px 10px;
+    cursor: grab;
+    text-align: left;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .note-title {
+    flex: 1;
+    font-family: var(--font-marker);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.22;
+    overflow-wrap: anywhere;
+  }
+
+  .note-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  /* The tape is also the handle for keyboard drag. Its target is 44px tall. */
+  .tape {
+    position: absolute;
+    top: -22px;
+    left: 50%;
+    display: grid;
+    width: 64px;
+    height: 44px;
+    translate: -50% 0;
+    place-items: center;
+    cursor: grab;
+  }
+
+  .tape::before {
+    width: 46px;
+    height: 17px;
+    background: rgb(205 214 222 / 0.7);
+    box-shadow: 0 1px 1px rgb(0 0 0 / 0.1);
+    content: "";
+    rotate: -2deg;
+  }
+
+  .note-lifted {
+    scale: 1.09;
+    filter: drop-shadow(0 18px 14px rgb(0 0 0 / 0.3));
+    cursor: grabbing;
+  }
+
+  /* Where a note from another column will land. */
+  .landing {
+    position: absolute;
+    z-index: 10;
+    border-radius: 9999px;
+    background: var(--ink);
+    pointer-events: none;
+  }
+
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    align-content: start;
+    justify-items: center;
+    gap: 26px 12px;
+  }
+
+  .landing-before,
+  .landing-after {
+    inset-block: 0;
+    width: 3px;
+  }
+  .landing-before {
+    left: -8px;
+  }
+  .landing-after {
+    right: -8px;
+  }
+
+  @container (max-width: 279px) {
+    .landing-before,
+    .landing-after {
+      inset-block: auto;
+      inset-inline: 0;
+      width: auto;
+      height: 3px;
+    }
+    .landing-before {
+      top: -14px;
+    }
+    .landing-after {
+      bottom: -14px;
+    }
+  }
+
+  /* Controls */
+  .btn {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 14px;
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    background: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn:hover {
+    background: #eef1f3;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .btn-primary {
+    background: var(--ink);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    background: #3a444f;
+  }
+  .btn-icon {
+    min-width: 44px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .btn-icon:hover {
+    background: rgb(29 35 42 / 0.08);
+  }
+  .link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .field {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    background: #fff;
+    font-size: 16px;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--marker-red);
+    border-width: 2.5px;
+  }
+
+  /* A white sheet: menus, forms and messages that are not cards */
+  .sheet {
+    border-radius: 4px;
+    background: #fff;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.18),
+      0 16px 24px -14px rgb(25 35 50 / 0.55);
+  }
+
+  .magnet {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    background:
+      radial-gradient(circle at 35% 28%, rgb(255 255 255 / 0.55), transparent 42%), #1f2933;
+    box-shadow:
+      0 3px 5px rgb(0 0 0 / 0.4),
+      inset 0 -2px 3px rgb(0 0 0 / 0.3);
+  }
+
+  .blank-note {
+    min-height: 120px;
+    border: 2px dashed #a9b2ba;
+  }
+
+  /* Tool ledge */
+  .ledge {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin: 0 10px;
+    padding: 8px 12px 10px;
+    border-radius: 0 0 10px 10px;
+    background: linear-gradient(#aab2ba, #e3e7ea 22%, #bcc3ca 70%, #8f979f);
+    box-shadow: 0 10px 14px -8px rgb(0 0 0 / 0.5);
+  }
+
+  .pad {
+    min-height: 44px;
+    padding: 0 18px;
+    background: var(--note-yellow);
+    box-shadow:
+      0 3px 0 #e8c936,
+      0 5px 0 #d4b42b,
+      0 8px 8px rgb(0 0 0 / 0.3);
+    font-family: var(--font-marker);
+    font-weight: 700;
+    cursor: pointer;
+    transition:
+      translate 150ms ease-out,
+      rotate 150ms ease-out;
+  }
+  .pad:hover {
+    translate: 0 -4px;
+    rotate: -3deg;
+  }
+
+  .marker-tool {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    cursor: pointer;
+  }
+  .marker-tool > span {
+    display: flex;
+    height: 24px;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 5px 12px 12px 5px;
+    background: linear-gradient(#fff, #e4e8ec 55%, #c3cad1);
+    box-shadow: 0 3px 4px rgb(0 0 0 / 0.28);
+    font-size: 12px;
+    font-weight: 700;
+    transition: translate 150ms ease-out;
+  }
+  .marker-tool > span::before {
+    width: 20px;
+    height: 100%;
+    margin-right: 7px;
+    background:
+      linear-gradient(rgb(255 255 255 / 0.4), transparent 50%, rgb(0 0 0 / 0.25)), var(--cap);
+    content: "";
+  }
+  .marker-tool > span::after {
+    width: 12px;
+    content: "";
+  }
+  .marker-tool[aria-pressed="true"] > span {
+    translate: 0 -6px;
+    outline: 2.5px solid var(--ink);
+  }
+
+  .cap-task {
+    --cap: #d99a00;
+  }
+  .cap-bug {
+    --cap: #d6407a;
+  }
+  .cap-story {
+    --cap: #1c7fd1;
+  }
+  .cap-chore {
+    --cap: #5b9a1f;
+  }
+
+  .eraser {
+    display: grid;
+    margin-left: auto;
+    min-height: 44px;
+    place-items: center;
+    padding: 0 14px;
+    border-radius: 5px;
+    background: linear-gradient(var(--felt) 0 70%, #20252c 70%);
+    box-shadow: 0 4px 6px rgb(0 0 0 / 0.35);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    transition: scale 150ms ease-out;
+  }
+  .eraser-over {
+    scale: 1.12;
+    outline: 3px solid var(--marker-red);
+  }
+
+  /* A message on coloured paper sits on a white strip to stay readable. */
+  .alert-strip {
+    padding: 6px 10px;
+    border-radius: 2px;
+    background: #fff;
+    color: var(--marker-red);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  /* The open note: one large sheet. It keeps its size when it turns over. */
+  .big-note {
+    --ink-soft: #2f3841;
+    position: relative;
+    display: flex;
+    height: min(32rem, calc(100dvh - 3.5rem));
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 24px 18px;
+  }
+  .big-note::before {
+    position: absolute;
+    top: -11px;
+    left: 50%;
+    width: 96px;
+    height: 26px;
+    translate: -50% 0;
+    rotate: -2deg;
+    background: rgb(205 214 222 / 0.72);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+    content: "";
+  }
+  .big-note .btn:not(.btn-primary) {
+    background: transparent;
+  }
+  .big-note .btn:not(.btn-primary, :disabled):hover {
+    background: rgb(255 255 255 / 0.45);
+  }
+
+  /* Writing straight on the paper: no boxes. */
+  .writing-field {
+    width: 100%;
+    padding: 4px 8px;
+    resize: none;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ink);
+    outline-offset: 4px;
+    caret-color: var(--ink);
+  }
+  .writing-field::placeholder {
+    color: var(--ink-soft);
+    opacity: 0.8;
+  }
+  /* The caret shows where you write. A faint light on the paper shows the area. */
+  .writing-field:hover {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .writing-field:focus,
+  .writing-field:focus-visible {
+    outline: 2px solid transparent;
+    background: rgb(255 255 255 / 0.26);
+  }
+  @media (forced-colors: active) {
+    .writing-field:focus {
+      outline-color: Highlight;
+    }
+  }
+
+  /* A one-line field that grows with its text. */
+  .grow-field {
+    display: grid;
+  }
+  .grow-field > textarea,
+  .grow-field::after {
+    grid-area: 1 / 1;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .grow-field::after {
+    padding: 4px 8px;
+    visibility: hidden;
+    content: attr(data-value) " ";
+  }
+
+  /* The corner you lift to see the back. */
+  .turn-over {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: flex-end;
+    margin: 0 -24px -18px 0;
+    padding: 0 40px 14px 12px;
+    background: linear-gradient(
+      315deg,
+      var(--wall) 0 20px,
+      rgb(0 0 0 / 0.22) 20px,
+      rgb(255 255 255 / 0.7) 34px,
+      transparent 34px
+    );
+    font-family: var(--font-marker);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .turn-over:hover {
+    text-decoration: underline;
+  }
+
+  .line-field {
+    width: 100%;
+    min-height: 44px;
+    border-bottom: 2px solid var(--ink);
+    background: transparent;
+    font-size: 16px;
+  }
+  .line-field option {
+    background: #fff;
+  }
+
+  /* Pick the paper: four small notes. */
+  .swatch {
+    display: grid;
+    width: 64px;
+    height: 60px;
+    place-items: center;
+    border: 1px solid rgb(29 35 42 / 0.35);
+    font-family: var(--font-marker);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: translate 150ms ease-out;
+  }
+  .swatch:has(:checked) {
+    translate: 0 -4px;
+    outline: 3px solid var(--ink);
+  }
+  .swatch:has(:focus-visible) {
+    outline: 3px solid var(--marker-blue);
+    outline-offset: 2px;
+  }
+
+  /* Turning a note over */
+  .turn {
+    animation: turn 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes turn {
+    from {
+      transform: perspective(900px) rotateY(-70deg) scale(0.8);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .note:hover,
+  .note:focus-within {
+    scale: 1;
+  }
 }
