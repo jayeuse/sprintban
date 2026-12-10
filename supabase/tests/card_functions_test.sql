@@ -598,7 +598,7 @@ SELECT is(
     WHERE board_id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
       AND is_deleted = false
   ),
-  'Card A3,Card A2,Card A4,Card A1',
+  'Card A3,Card A2,Card A4,Card A1 Final',
   'C-6: move_card with p_after_id null puts the card first'
 );
 
@@ -638,7 +638,7 @@ SELECT is(
     WHERE board_id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
       AND is_deleted = false
   ),
-  'Card A2,Card A4,Card A3,Card A1',
+  'Card A2,Card A4,Card A3,Card A1 Final',
   'C-6: move_card after a middle card puts the card in the middle'
 );
 
@@ -659,7 +659,7 @@ SELECT is(
     WHERE board_id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
       AND is_deleted = false
   ),
-  'Card A2,Card A4,Card A1,Card A3',
+  'Card A2,Card A4,Card A1 Final,Card A3',
   'C-6: move_card after the last card puts the card last'
 );
 
@@ -720,7 +720,7 @@ SELECT is(
     WHERE board_id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
       AND is_deleted = false
   ),
-  'Card A3,Card A2,Card A4,Card A1',
+  'Card A3,Card A2,Card A4,Card A1 Final',
   'C-6: the card is first in its original board again'
 );
 
