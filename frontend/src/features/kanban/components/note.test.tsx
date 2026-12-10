@@ -23,6 +23,7 @@ test("a note dropped on the eraser asks on the note itself", async () => {
     <ul>
       <StickyNote
         card={CARD}
+        type={{ key: "task", name: "Task", paper: "yellow" }}
         landing={null}
         pending={false}
         reducedMotion

@@ -81,7 +81,14 @@ function plural(count: number, word: string) {
 }
 
 /** The real board in miniature: its columns and the colours of its notes. */
-function BoardPicture({ boards }: { boards: Kanban["boards"] }) {
+function BoardPicture({
+  boards,
+  types,
+}: {
+  boards: Kanban["boards"];
+  types: Kanban["card_types"];
+}) {
+  const papers = new Map(types.map((type) => [type.type_key, type.paper]));
   if (boards.length === 0) {
     return <p className="picture grid place-items-center text-sm text-muted">No columns yet.</p>;
   }
@@ -92,7 +99,10 @@ function BoardPicture({ boards }: { boards: Kanban["boards"] }) {
           <span className="font-marker truncate text-xs font-bold">{board.board_name}</span>
           <span aria-hidden="true" className="flex flex-wrap content-start gap-1">
             {board.cards.slice(0, NOTES_SHOWN).map((card) => (
-              <span key={card.id} className={`picture-note paper-${card.card_type}`} />
+              <span
+                key={card.id}
+                className={`picture-note paper-${papers.get(card.card_type) ?? "yellow"}`}
+              />
             ))}
           </span>
           {board.cards.length > NOTES_SHOWN ? (
@@ -139,7 +149,7 @@ function KanbanTile({ kanban }: { kanban: Kanban }) {
           ) : (
             <span className="font-marker truncate text-3xl font-bold">{kanban.kanban_name}</span>
           )}
-          <BoardPicture boards={kanban.boards} />
+          <BoardPicture boards={kanban.boards} types={kanban.card_types} />
           <p className="text-sm font-bold text-muted">
             {plural(kanban.boards.length, "column")}, {plural(notes, "note")}
           </p>

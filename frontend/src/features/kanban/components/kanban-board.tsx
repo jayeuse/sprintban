@@ -34,6 +34,7 @@ import { BoardSkeleton } from "@/components/skeleton";
 import { Frame } from "@/components/whiteboard";
 
 import { KanbanApiError } from "../api";
+import { DEFAULT_TYPE_KEY, findType, type CardTypeInfo } from "../card-types";
 import { KanbanMovesProvider, useRequiredKanbanMoves } from "../move-controller";
 import {
   dragAnnouncement,
@@ -45,7 +46,7 @@ import {
 } from "../move-logic";
 import { daysSince } from "../note-facts";
 import { kanbanDetailQuery, useCreateBoard, useDeleteCard } from "../queries";
-import type { Card, CardType, KanbanDetail } from "../schema";
+import type { Card, KanbanDetail } from "../schema";
 import { BoardColumn } from "./board-column";
 import { CardDrawer } from "./card-drawer";
 import { KanbanNotFound } from "./kanban-not-found";
@@ -242,7 +243,10 @@ function BoardColumns({
   // Where a card from another board will land. Inside one board the list itself shows it.
   const [landing, setLanding] = useState<MovePlacement | null>(null);
 
-  const [filter, setFilter] = useState<CardType | null>(null);
+  const [chosenFilter, setFilter] = useState<string | null>(null);
+  const types = kanban.card_types;
+  // A removed type cannot stay as the filter.
+  const filter = types.some((type) => type.key === chosenFilter) ? chosenFilter : null;
   const [erasing, setErasing] = useState<Card | null>(null);
   const [eraseFailure, setEraseFailure] = useState<string | null>(null);
   const deleteCard = useDeleteCard();
@@ -426,12 +430,15 @@ function BoardColumns({
                 boards={kanban.boards}
                 index={index}
                 filter={filter}
+                types={types}
                 landing={landing?.boardId === board.id ? landing : null}
                 dragging={dragging}
                 reducedMotion={reducedMotion}
                 onOpenCard={onOpenCard}
                 // A new note is a task. A filter for another type would hide it.
-                onAdded={() => setFilter((current) => (current === "task" ? current : null))}
+                onAdded={() =>
+                  setFilter((current) => (current === DEFAULT_TYPE_KEY ? current : null))
+                }
                 erasing={
                   erasing
                     ? {
@@ -449,6 +456,8 @@ function BoardColumns({
         </div>
       </Frame>
       <ToolLedge
+        kanbanId={kanban.id}
+        types={types}
         canAdd={kanban.boards.length > 0}
         canErase={cards.size > 0 && !erasing}
         filter={filter}
@@ -456,20 +465,29 @@ function BoardColumns({
         onFilter={setFilter}
       />
       <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
-        {activeDrag ? <DragPreview drag={activeDrag} card={draggedCard} /> : null}
+        {activeDrag ? <DragPreview drag={activeDrag} card={draggedCard} types={types} /> : null}
       </DragOverlay>
     </DndContext>
   );
 }
 
-function DragPreview({ drag, card }: { drag: DragState; card: Card | undefined }) {
+function DragPreview({
+  drag,
+  card,
+  types,
+}: {
+  drag: DragState;
+  card: Card | undefined;
+  types: CardTypeInfo[];
+}) {
   if (drag.kind === "board" || !card) {
     return <div className="sheet font-marker w-56 p-3 text-xl font-bold">{drag.name}</div>;
   }
+  const type = findType(types, card.card_type);
   return (
     <div className="note note-lifted">
-      <div className={`note-face paper paper-${card.card_type}`}>
-        <NoteFace card={card} days={daysSince(card.entered_at)} />
+      <div className={`note-face paper paper-${type.paper}`}>
+        <NoteFace card={card} typeName={type.name} days={daysSince(card.entered_at)} />
       </div>
     </div>
   );

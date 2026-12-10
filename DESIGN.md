@@ -128,7 +128,7 @@ It is physical but it is not a toy. The board is calm and white. Colour comes fr
 
 ## Colors
 
-A cool white board, dark marker ink, and four paper colours.
+A cool white board, dark marker ink, and ten paper colours.
 
 ### Primary
 - **Marker Blue** (`marker-blue`): the sprint goal, links, and the focus ring.
@@ -138,7 +138,7 @@ A cool white board, dark marker ink, and four paper colours.
 - **Flag Red** (`flag-red`): the urgent flag only.
 
 ### Tertiary
-- **Paper Yellow, Pink, Blue, Green** (`note-*`): the type of work. Yellow is a task, pink is a bug, blue is a story, green is a chore.
+- **Paper** (`note-*`): the type of work. Each Kanban names its own types and gives each one a paper: yellow, pink, blue, green, orange, purple, mint, coral, white or kraft. A new Kanban starts with Task (yellow), Bug (pink), Story (blue) and Chore (green). Task stays; it can be renamed and recoloured. A Kanban has at most 8 types.
 
 ### Neutral
 - **Enamel** (`board`, with `board-gloss` and `board-shade`): the writing surface, with a soft reflection.
@@ -223,7 +223,7 @@ The card view is the note itself, large, in its paper colour, with tape on top. 
 
 **Front: writing only.** The user writes straight on the paper. The title and the description are in marker lettering, with no boxes. The caret and a faint light on the paper show where the writing goes. The bottom edge holds the tally, the type word, the save state, and the turned-up corner "Turn over".
 
-**Back: everything else.** The column and the days in it, the paper (type) as four small notes, move, "Where it has been" (the history as a vertical line of dots), and delete. "Turn back" returns to the front. A key and a checklist join the note when the product has them.
+**Back: everything else.** The column and the days in it, the paper (type) as small notes, one for each type of the Kanban, move, "Where it has been" (the history as a vertical line of dots), and delete. "Turn back" returns to the front. A key and a checklist join the note when the product has them.
 
 **Saving.** There is no save button. Writing saves when the user leaves the writing area, turns the note, closes it, or goes back. A failed save keeps the note open and offers "Close without saving". After a conflict, nothing saves until the user picks "Keep my text" or "Load saved version".
 
@@ -232,7 +232,8 @@ Marker lettering, a count, and a hand-drawn underline. A work limit is written i
 
 ### Tool ledge
 - **Note pad:** a stack of yellow paper labelled "New card". It lifts on hover.
-- **Marker:** a marker body with a coloured cap and the type name.
+- **Marker:** a marker body with a coloured cap and the type name. Many markers slide along one row. "Edit types" stands after them.
+- **Type pads:** "Edit types" turns the ledge into small pads of paper, one for each type, and a dashed pad with a plus. Pick up a pad to write its name on the line, choose its paper from the round samples, or remove it. Removing asks first and says that its cards become Task. "Done" puts the markers back. No white boxes.
 - **Eraser:** a felt block. The dropped note asks "Delete it?" written on the note itself, before it deletes.
 
 ### Buttons, inputs, menus, messages

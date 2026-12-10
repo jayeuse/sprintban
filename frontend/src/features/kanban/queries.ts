@@ -3,9 +3,11 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import {
   createBoard,
   createCard,
+  createCardType,
   createKanban,
   deleteBoard,
   deleteCard,
+  deleteCardType,
   deleteKanban,
   getKanban,
   KanbanApiError,
@@ -15,8 +17,9 @@ import {
   renameKanban,
   setBoardDone,
   updateCard,
+  updateCardType,
 } from "./api";
-import type { CardType } from "./schema";
+import type { Paper } from "./card-types";
 
 export const kanbanKeys = {
   all: ["kanban"] as const,
@@ -142,7 +145,7 @@ export function useUpdateCard() {
       version: number;
       name: string;
       description: string;
-      cardType?: CardType;
+      cardType?: string;
     }) => updateCard({ id, version, name, description, cardType }),
     onSuccess: async (_version, variables) => {
       await Promise.all([
@@ -176,4 +179,32 @@ export function useDeleteCard() {
       }
     },
   });
+}
+
+/** Adds, changes and removes the kinds of work of one kanban. */
+export function useCardTypeActions(kanbanId: string) {
+  const queryClient = useQueryClient();
+  const options = {
+    // A removed type moves its cards to Task, which their history records.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
+        queryClient.invalidateQueries({ queryKey: cardKeys.all }),
+      ]),
+  };
+  const create = useMutation({
+    mutationFn: ({ name, paper }: { name: string; paper: Paper }) =>
+      createCardType(kanbanId, name, paper),
+    ...options,
+  });
+  const update = useMutation({
+    mutationFn: ({ key, name, paper }: { key: string; name: string; paper: Paper }) =>
+      updateCardType(kanbanId, key, name, paper),
+    ...options,
+  });
+  const remove = useMutation({
+    mutationFn: (key: string) => deleteCardType(kanbanId, key),
+    ...options,
+  });
+  return { create, update, remove };
 }
