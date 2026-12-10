@@ -10,8 +10,10 @@ import { ListSkeleton } from "@/components/skeleton";
 
 import { KanbanApiError } from "../api";
 import { describeCardEvent } from "../events";
+import { isSameCardPlacement } from "../move-logic";
+import { useKanbanMovesContext } from "../move-controller";
 import { cardHistoryQuery, kanbanDetailQuery, useDeleteCard, useUpdateCard } from "../queries";
-import { descriptionSchema, nameSchema, type Card, type KanbanDetail } from "../schema";
+import { descriptionSchema, nameSchema, type Board, type Card, type KanbanDetail } from "../schema";
 
 const button = "rounded-md border px-3 py-2 text-sm disabled:opacity-50";
 
@@ -36,6 +38,7 @@ export function CardDrawer({
   const id = useId();
   const titleId = `${id}-title`;
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const moves = useKanbanMovesContext();
   const boardQuery = useQuery(kanbanDetailQuery(kanbanId));
   const validCardId = z.uuid().safeParse(cardId).success;
   const card = validCardId ? findCard(boardQuery.data ?? null, cardId) : null;
@@ -75,7 +78,13 @@ export function CardDrawer({
             Could not refresh this card.
           </p>
         ) : null}
-        <CardDetails key={card.id} card={card} onClose={onClose} onLoadSaved={loadSavedCard} />
+        <CardDetails
+          key={card.id}
+          card={card}
+          boards={boardQuery.data?.boards ?? []}
+          onClose={onClose}
+          onLoadSaved={loadSavedCard}
+        />
       </>
     );
   }
@@ -101,7 +110,15 @@ export function CardDrawer({
             Close
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{content}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {/* The board is inert behind this modal, so a move problem shows here. */}
+          {moves?.notice ? (
+            <p role="alert" className="mb-4 text-sm text-danger">
+              {moves.notice}
+            </p>
+          ) : null}
+          {content}
+        </div>
       </div>
     </dialog>
   );
@@ -118,10 +135,12 @@ function CardNotFound() {
 
 function CardDetails({
   card,
+  boards,
   onClose,
   onLoadSaved,
 }: {
   card: Card;
+  boards: Board[];
   onClose: () => void;
   onLoadSaved: () => Promise<Card | null>;
 }) {
@@ -325,6 +344,17 @@ function CardDetails({
         </p>
       ) : null}
 
+      <MoveCardSection
+        card={card}
+        boards={boards}
+        onMoved={(version, boardId) => {
+          // Only if the form was current. Else the next save must still conflict.
+          setBase((current) =>
+            current.version === version - 1 ? { ...current, version, board_id: boardId } : current,
+          );
+        }}
+      />
+
       <section aria-labelledby={historyId} className="flex flex-col gap-2 border-t pt-4">
         <h3 id={historyId} className="font-medium">
           History
@@ -358,5 +388,109 @@ function CardDetails({
         ) : null}
       </section>
     </form>
+  );
+}
+
+function MoveCardSection({
+  card,
+  boards,
+  onMoved,
+}: {
+  card: Card;
+  boards: Board[];
+  onMoved: (version: number, boardId: string) => void;
+}) {
+  const id = useId();
+  const boardSelectId = `${id}-board`;
+  const placeSelectId = `${id}-place`;
+  const titleId = `${id}-move`;
+  const moves = useKanbanMovesContext();
+  const [boardId, setBoardId] = useState(card.board_id);
+  const [afterId, setAfterId] = useState("");
+
+  if (!moves || boards.length === 0) return null;
+
+  const selectedBoardId = boards.some((board) => board.id === boardId) ? boardId : card.board_id;
+  const targetBoard = boards.find((board) => board.id === selectedBoardId) ?? boards[0];
+  if (!targetBoard) return null;
+
+  const places = targetBoard.cards.filter((item) => item.id !== card.id);
+  const selectedAfterId = places.some((item) => item.id === afterId) ? afterId : "";
+  const targetBoardId = targetBoard.id;
+  const pending = moves.pendingCardIds.has(card.id);
+  const unchanged = isSameCardPlacement(
+    boards,
+    card.id,
+    targetBoardId,
+    selectedAfterId === "" ? null : selectedAfterId,
+  );
+
+  async function handleMove() {
+    const moved = await moves?.moveCard(
+      card.id,
+      targetBoardId,
+      selectedAfterId === "" ? null : selectedAfterId,
+    );
+    if (moved) {
+      setBoardId(targetBoardId);
+      setAfterId("");
+      onMoved(moved.version, moved.boardId);
+    }
+  }
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t pt-4">
+      <h3 id={titleId} className="font-medium">
+        Move card
+      </h3>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={boardSelectId} className="text-sm font-medium">
+          Move to board
+        </label>
+        <select
+          id={boardSelectId}
+          value={targetBoard.id}
+          onChange={(event) => {
+            setBoardId(event.target.value);
+            setAfterId("");
+          }}
+          disabled={pending}
+          className="w-full rounded-md border px-3 py-2"
+        >
+          {boards.map((board) => (
+            <option key={board.id} value={board.id}>
+              {board.board_name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={placeSelectId} className="text-sm font-medium">
+          Place after
+        </label>
+        <select
+          id={placeSelectId}
+          value={selectedAfterId}
+          onChange={(event) => setAfterId(event.target.value)}
+          disabled={pending}
+          className="w-full rounded-md border px-3 py-2"
+        >
+          <option value="">First</option>
+          {places.map((item) => (
+            <option key={item.id} value={item.id}>
+              {`After "${item.card_name}"`}
+            </option>
+          ))}
+        </select>
+      </div>
+      <button
+        type="button"
+        className="self-start rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+        disabled={pending || unchanged}
+        onClick={() => void handleMove()}
+      >
+        {pending ? "Moving…" : "Move card"}
+      </button>
+    </section>
   );
 }

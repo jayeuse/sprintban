@@ -102,6 +102,18 @@ function cardNames(region: HTMLElement): string[] {
     .map((item) => item.textContent ?? "");
 }
 
+function deferred() {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function emptyHistoryHandler() {
+  return http.get(`${REST_URL}/events`, () => HttpResponse.json([]));
+}
+
 test("shows the kanban and its boards in the served order", async () => {
   let query: URL | undefined;
   server.use(
@@ -437,4 +449,303 @@ test("a failed refresh keeps the board and the typed text", async () => {
 
   expect(await screen.findByText("Could not load this kanban.")).toBeInTheDocument();
   expect(screen.getByLabelText("New card name")).toHaveValue("Half typed");
+});
+
+function headingNames(): (string | null)[] {
+  return screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+}
+
+test("moves a board left and right with its buttons and keeps the server order", async () => {
+  let boards = [FIRST, SECOND];
+  let getCalls = 0;
+  const bodies: unknown[] = [];
+  const gate = deferred();
+  server.use(
+    detailHandler(
+      () => boards,
+      () => {
+        getCalls += 1;
+      },
+    ),
+    http.post(`${REST_URL}/rpc/move_board`, async ({ request }) => {
+      const body: unknown = await request.json();
+      bodies.push(body);
+      if (bodies.length === 1) {
+        await gate.promise;
+        boards = [SECOND, FIRST];
+      } else {
+        boards = [FIRST, SECOND];
+      }
+      return HttpResponse.json(null);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const second = await openBoard("Second");
+  await user.click(within(second).getByRole("button", { name: 'Move "Second" left' }));
+
+  expect(headingNames()).toEqual(["Second", "First", "New board"]);
+  expect(getCalls).toBe(1);
+
+  gate.resolve();
+  await waitFor(() => expect(getCalls).toBe(2));
+  await waitFor(() => expect(headingNames()).toEqual(["Second", "First", "New board"]));
+
+  const movedSecond = await openBoard("Second");
+  await user.click(within(movedSecond).getByRole("button", { name: 'Move "Second" right' }));
+  await waitFor(() => expect(headingNames()).toEqual(["First", "Second", "New board"]));
+
+  expect(bodies).toEqual([
+    { p_board_id: SECOND_ID, p_after_id: null },
+    { p_board_id: SECOND_ID, p_after_id: FIRST_ID },
+  ]);
+});
+
+test("moves a card to another board with Move to and keeps unsaved edits", async () => {
+  let boards = [{ ...FIRST, cards: [FIRST_CARD] }, SECOND];
+  let getCalls = 0;
+  let moveBody: unknown;
+  let saveBody: unknown;
+  const gate = deferred();
+  search.value = `card=${FIRST_CARD_ID}`;
+  server.use(
+    detailHandler(
+      () => boards,
+      () => {
+        getCalls += 1;
+      },
+    ),
+    emptyHistoryHandler(),
+    http.post(`${REST_URL}/rpc/move_card`, async ({ request }) => {
+      moveBody = await request.json();
+      await gate.promise;
+      boards = [
+        { ...FIRST, cards: [] },
+        { ...SECOND, cards: [{ ...FIRST_CARD, version: 2 }] },
+      ];
+      return HttpResponse.json(2);
+    }),
+    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
+      saveBody = await request.json();
+      return HttpResponse.json(3);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  const name = await within(dialog).findByLabelText("Card name");
+  await user.clear(name);
+  await user.type(name, "Half edited");
+
+  const moveButton = within(dialog).getByRole("button", { name: "Move card" });
+  expect(moveButton).toBeDisabled();
+
+  await user.selectOptions(within(dialog).getByLabelText("Move to board"), SECOND_ID);
+  await user.click(moveButton);
+
+  expect(
+    await within(await openBoard("Second")).findByRole("button", { name: "First card" }),
+  ).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Moving…" })).toBeDisabled();
+  expect(name).toHaveValue("Half edited");
+  expect(getCalls).toBe(1);
+
+  gate.resolve();
+  await waitFor(() => expect(getCalls).toBe(2));
+  expect(
+    within(await openBoard("Second")).getByRole("button", { name: "First card" }),
+  ).toBeInTheDocument();
+  expect(name).toHaveValue("Half edited");
+  expect(moveBody).toEqual({
+    p_card_id: FIRST_CARD_ID,
+    p_version: 1,
+    p_board_id: SECOND_ID,
+    p_after_id: null,
+  });
+
+  await user.click(within(dialog).getByRole("button", { name: "Save card" }));
+  await waitFor(() =>
+    expect(saveBody).toEqual({
+      p_card_id: FIRST_CARD_ID,
+      p_version: 2,
+      p_card_name: "Half edited",
+      p_description: "",
+    }),
+  );
+});
+
+test("moves a card after a named card in the same column", async () => {
+  let boards = [{ ...FIRST, cards: [FIRST_CARD, SECOND_CARD] }];
+  let moveBody: unknown;
+  search.value = `card=${FIRST_CARD_ID}`;
+  server.use(
+    detailHandler(() => boards),
+    emptyHistoryHandler(),
+    http.post(`${REST_URL}/rpc/move_card`, async ({ request }) => {
+      moveBody = await request.json();
+      boards = [
+        {
+          ...FIRST,
+          cards: [
+            { ...SECOND_CARD, position: 1000 },
+            { ...FIRST_CARD, position: 2000, version: 2 },
+          ],
+        },
+      ];
+      return HttpResponse.json(2);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  await within(dialog).findByLabelText("Card name");
+  await user.selectOptions(within(dialog).getByLabelText("Move to board"), FIRST_ID);
+  await user.selectOptions(within(dialog).getByLabelText("Place after"), SECOND_CARD_ID);
+  await user.click(within(dialog).getByRole("button", { name: "Move card" }));
+
+  await waitFor(() =>
+    expect(moveBody).toEqual({
+      p_card_id: FIRST_CARD_ID,
+      p_version: 1,
+      p_board_id: FIRST_ID,
+      p_after_id: SECOND_CARD_ID,
+    }),
+  );
+  await waitFor(() =>
+    expect(cardNames(screen.getByRole("region", { name: "First" }))).toEqual([
+      "Second card",
+      "First card",
+    ]),
+  );
+});
+
+test("SB003 says the card changed elsewhere and shows the server state", async () => {
+  const boards = [{ ...FIRST, cards: [FIRST_CARD] }, SECOND];
+  let getCalls = 0;
+  const gate = deferred();
+  search.value = `card=${FIRST_CARD_ID}`;
+  server.use(
+    detailHandler(
+      () => boards,
+      () => {
+        getCalls += 1;
+      },
+    ),
+    emptyHistoryHandler(),
+    http.post(`${REST_URL}/rpc/move_card`, async () => {
+      await gate.promise;
+      return HttpResponse.json(
+        { code: "SB003", message: "Card version is stale", details: null, hint: null },
+        { status: 400 },
+      );
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  await within(dialog).findByLabelText("Card name");
+  await user.selectOptions(within(dialog).getByLabelText("Move to board"), SECOND_ID);
+  await user.click(within(dialog).getByRole("button", { name: "Move card" }));
+
+  expect(
+    await within(await openBoard("Second")).findByRole("button", { name: "First card" }),
+  ).toBeInTheDocument();
+
+  gate.resolve();
+  expect(await screen.findByText(/changed elsewhere, so it was not moved/i)).toBeInTheDocument();
+  await waitFor(() => expect(getCalls).toBe(2));
+  expect(
+    within(await openBoard("First")).getByRole("button", { name: "First card" }),
+  ).toBeInTheDocument();
+  expect(
+    within(await openBoard("Second")).queryByRole("button", { name: "First card" }),
+  ).not.toBeInTheDocument();
+});
+
+test("SB001 says the card is no longer there and shows the server state", async () => {
+  let boards = [{ ...FIRST, cards: [FIRST_CARD] }, SECOND];
+  let getCalls = 0;
+  search.value = `card=${FIRST_CARD_ID}`;
+  server.use(
+    detailHandler(
+      () => boards,
+      () => {
+        getCalls += 1;
+      },
+    ),
+    emptyHistoryHandler(),
+    http.post(`${REST_URL}/rpc/move_card`, () => {
+      boards = [{ ...FIRST, cards: [] }, SECOND];
+      return HttpResponse.json(
+        { code: "SB001", message: "Card does not exist", details: null, hint: null },
+        { status: 400 },
+      );
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  await within(dialog).findByLabelText("Card name");
+  await user.selectOptions(within(dialog).getByLabelText("Move to board"), SECOND_ID);
+  await user.click(within(dialog).getByRole("button", { name: "Move card" }));
+
+  expect(await screen.findByText(/is no longer there/i)).toBeInTheDocument();
+  await waitFor(() => expect(getCalls).toBe(2));
+  expect(await screen.findByText("Card not found.")).toBeInTheDocument();
+  expect(
+    within(await openBoard("First")).queryByRole("button", { name: "First card" }),
+  ).not.toBeInTheDocument();
+});
+
+test("an earlier move does not refetch over a later optimistic move", async () => {
+  const LAST = board(LAST_ID, "Last", 3000);
+  let boards = [FIRST, SECOND, LAST];
+  let getCalls = 0;
+  let firstSettled = false;
+  const first = deferred();
+  const second = deferred();
+  server.use(
+    detailHandler(
+      () => boards,
+      () => {
+        getCalls += 1;
+      },
+    ),
+    http.post(`${REST_URL}/rpc/move_board`, async ({ request }) => {
+      const body: unknown = await request.json();
+      const boardId =
+        typeof body === "object" && body !== null && "p_board_id" in body
+          ? String(body.p_board_id)
+          : "";
+      if (boardId === SECOND_ID) {
+        await first.promise;
+        boards = [SECOND, FIRST, LAST];
+        firstSettled = true;
+      } else {
+        await second.promise;
+        boards = [FIRST, SECOND, LAST];
+      }
+      return HttpResponse.json(null);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  await user.click(
+    within(await openBoard("Second")).getByRole("button", { name: 'Move "Second" left' }),
+  );
+  expect(headingNames()).toEqual(["Second", "First", "Last", "New board"]);
+
+  await user.click(
+    within(await openBoard("First")).getByRole("button", { name: 'Move "First" left' }),
+  );
+  expect(headingNames()).toEqual(["First", "Second", "Last", "New board"]);
+
+  first.resolve();
+  await waitFor(() => expect(firstSettled).toBe(true));
+  expect(getCalls).toBe(1);
+  expect(headingNames()).toEqual(["First", "Second", "Last", "New board"]);
+
+  second.resolve();
+  await waitFor(() => expect(getCalls).toBe(2));
+  await waitFor(() => expect(headingNames()).toEqual(["First", "Second", "Last", "New board"]));
 });
