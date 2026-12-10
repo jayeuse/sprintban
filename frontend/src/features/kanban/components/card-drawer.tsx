@@ -12,10 +12,16 @@ import { KanbanApiError } from "../api";
 import { describeCardEvent } from "../events";
 import { isSameCardPlacement } from "../move-logic";
 import { useKanbanMovesContext } from "../move-controller";
+import { TYPE_LABEL } from "../note-facts";
 import { cardHistoryQuery, kanbanDetailQuery, useDeleteCard, useUpdateCard } from "../queries";
-import { descriptionSchema, nameSchema, type Board, type Card, type KanbanDetail } from "../schema";
-
-const button = "rounded-md border px-3 py-2 text-sm disabled:opacity-50";
+import {
+  CARD_TYPES,
+  descriptionSchema,
+  nameSchema,
+  type Board,
+  type Card,
+  type KanbanDetail,
+} from "../schema";
 
 function findCard(kanban: KanbanDetail | null, cardId: string): Card | null {
   if (!kanban) return null;
@@ -61,8 +67,10 @@ export function CardDrawer({
   } else if (boardQuery.isError && boardQuery.data === undefined) {
     content = (
       <div className="flex flex-col items-start gap-2">
-        <p role="alert">Could not load this card.</p>
-        <button type="button" className={button} onClick={() => void boardQuery.refetch()}>
+        <p role="alert" className="alert-strip">
+          Could not load this card.
+        </p>
+        <button type="button" className="btn" onClick={() => void boardQuery.refetch()}>
           Retry
         </button>
       </div>
@@ -74,7 +82,7 @@ export function CardDrawer({
     content = (
       <>
         {boardQuery.isError ? (
-          <p role="alert" className="mb-4 text-sm text-danger">
+          <p role="alert" className="alert-strip mb-4">
             Could not refresh this card.
           </p>
         ) : null}
@@ -94,17 +102,17 @@ export function CardDrawer({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-none border-l bg-white p-0 text-left text-current backdrop:bg-black/40 md:w-96 dark:bg-neutral-950"
+      className={`turn card-back paper paper-${card?.card_type ?? "task"} m-auto max-h-[calc(100dvh-1.5rem)] w-[min(34rem,calc(100vw-1rem))] max-w-none overflow-hidden rounded-sm border-0 p-0 text-left text-ink backdrop:bg-[rgb(29_35_42/0.55)]`}
     >
-      <div className="flex h-full flex-col">
-        <header className="flex items-center justify-between gap-3 border-b p-4">
-          <h2 id={titleId} className="text-lg font-semibold">
+      <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
+        <header className="flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-2">
+          <h2 id={titleId} className="text-2xl">
             Card
           </h2>
           <button
             type="button"
             aria-label="Close card"
-            className={button}
+            className="btn"
             onClick={() => dialogRef.current?.close()}
           >
             Close
@@ -113,7 +121,7 @@ export function CardDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {/* The board is inert behind this modal, so a move problem shows here. */}
           {moves?.notice ? (
-            <p role="alert" className="mb-4 text-sm text-danger">
+            <p role="alert" className="alert-strip mb-4">
               {moves.notice}
             </p>
           ) : null}
@@ -127,7 +135,7 @@ export function CardDrawer({
 function CardNotFound() {
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-base font-semibold">Card not found.</h3>
+      <h3 className="font-marker text-lg font-bold">Card not found.</h3>
       <p className="text-sm text-muted">This card does not exist or was deleted.</p>
     </div>
   );
@@ -157,6 +165,7 @@ function CardDetails({
 
   const [name, setName] = useState(card.card_name);
   const [description, setDescription] = useState(card.description);
+  const [type, setType] = useState(card.card_type);
   // The server state that the typed text started from. Its version goes with the save.
   const [base, setBase] = useState(card);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -166,10 +175,13 @@ function CardDetails({
   const [saved, setSaved] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(false);
   // Follow a newer server version only while nothing is typed. Else the save must conflict.
-  if (card.version > base.version && name === base.card_name && description === base.description) {
+  const untouched =
+    name === base.card_name && description === base.description && type === base.card_type;
+  if (card.version > base.version && untouched) {
     setBase(card);
     setName(card.card_name);
     setDescription(card.description);
+    setType(card.card_type);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -196,11 +208,14 @@ function CardDetails({
         version: base.version,
         name: parsedName.data,
         description: parsedDescription.data,
+        // The database keeps the type when none is sent.
+        cardType: type === base.card_type ? undefined : type,
       });
       setBase({
         ...base,
         card_name: parsedName.data,
         description: parsedDescription.data,
+        card_type: type,
         version: newVersion,
       });
       // Text typed while the save ran stays.
@@ -245,6 +260,7 @@ function CardDetails({
       }
       setName(refreshed.card_name);
       setDescription(refreshed.description);
+      setType(refreshed.card_type);
       setBase(refreshed);
       setConflict(false);
       setFailure(null);
@@ -272,14 +288,38 @@ function CardDetails({
           }}
           aria-invalid={nameError ? true : undefined}
           aria-describedby={nameError ? nameErrorId : undefined}
-          className="w-full rounded-md border px-3 py-2"
+          className="field font-marker text-lg font-semibold"
         />
         {nameError ? (
-          <p id={nameErrorId} role="alert" className="text-sm text-danger">
+          <p id={nameErrorId} role="alert" className="alert-strip">
             {nameError}
           </p>
         ) : null}
       </div>
+
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="mb-1 text-sm font-bold">Type</legend>
+        {CARD_TYPES.map((option) => (
+          <label
+            key={option}
+            className={`paper-${option} flex min-h-11 cursor-pointer items-center gap-2 rounded-md border-[1.5px] border-ink bg-white px-3 text-sm font-bold has-checked:outline-3 has-checked:outline-ink`}
+          >
+            <input
+              type="radio"
+              name="card_type"
+              value={option}
+              checked={type === option}
+              onChange={() => {
+                setType(option);
+                setSaved(false);
+              }}
+              className="accent-[var(--ink)]"
+            />
+            <span aria-hidden="true" className="h-4 w-4 border border-ink bg-[var(--paper)]" />
+            {TYPE_LABEL[option]}
+          </label>
+        ))}
+      </fieldset>
 
       <div className="flex flex-col gap-1">
         <label htmlFor={descriptionId} className="text-sm font-medium">
@@ -297,17 +337,17 @@ function CardDetails({
           }}
           aria-invalid={descriptionError ? true : undefined}
           aria-describedby={descriptionError ? descriptionErrorId : undefined}
-          className="w-full rounded-md border px-3 py-2"
+          className="field"
         />
         {descriptionError ? (
-          <p id={descriptionErrorId} role="alert" className="text-sm text-danger">
+          <p id={descriptionErrorId} role="alert" className="alert-strip">
             {descriptionError}
           </p>
         ) : null}
       </div>
 
       {failure ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="alert-strip">
           {failure}
         </p>
       ) : null}
@@ -315,7 +355,7 @@ function CardDetails({
       {conflict ? (
         <button
           type="button"
-          className="self-start underline"
+          className="link self-start"
           disabled={loadingSaved}
           onClick={() => void handleLoadSaved()}
         >
@@ -324,7 +364,7 @@ function CardDetails({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={updateCard.isPending} className={button}>
+        <button type="submit" disabled={updateCard.isPending} className="btn btn-primary">
           Save card
         </button>
         <ConfirmButton
@@ -355,9 +395,9 @@ function CardDetails({
         }}
       />
 
-      <section aria-labelledby={historyId} className="flex flex-col gap-2 border-t pt-4">
-        <h3 id={historyId} className="font-medium">
-          History
+      <section aria-labelledby={historyId} className="flex flex-col gap-2 border-t border-ink pt-4">
+        <h3 id={historyId} className="font-marker text-lg font-bold">
+          Where it has been
         </h3>
         {history.isPending ? (
           <p role="status" aria-label="Loading history" className="text-sm text-muted">
@@ -366,8 +406,10 @@ function CardDetails({
         ) : null}
         {history.isError ? (
           <div className="flex flex-col items-start gap-2">
-            <p role="alert">Could not load the history.</p>
-            <button type="button" className={button} onClick={() => void history.refetch()}>
+            <p role="alert" className="alert-strip">
+              Could not load the history.
+            </p>
+            <button type="button" className="btn" onClick={() => void history.refetch()}>
               Retry history
             </button>
           </div>
@@ -376,9 +418,16 @@ function CardDetails({
           history.data.length === 0 ? (
             <p className="text-sm text-muted">No history yet.</p>
           ) : (
-            <ol aria-label="Card history" className="flex flex-col gap-3">
+            <ol
+              aria-label="Card history"
+              className="ml-1.5 flex flex-col gap-3 border-l-2 border-ink pl-4"
+            >
               {history.data.map((event) => (
-                <li key={event.id} className="flex flex-col gap-1 text-sm">
+                <li key={event.id} className="relative flex flex-col gap-1 text-sm">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 -left-[22px] h-2.5 w-2.5 rounded-full bg-ink"
+                  />
                   <span>{describeCardEvent(event)}</span>
                   <LocalTime iso={event.created_at} />
                 </li>
@@ -439,8 +488,8 @@ function MoveCardSection({
   }
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t pt-4">
-      <h3 id={titleId} className="font-medium">
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-ink pt-4">
+      <h3 id={titleId} className="font-marker text-lg font-bold">
         Move card
       </h3>
       <div className="flex flex-col gap-1">
@@ -455,7 +504,7 @@ function MoveCardSection({
             setAfterId("");
           }}
           disabled={pending}
-          className="w-full rounded-md border px-3 py-2"
+          className="field"
         >
           {boards.map((board) => (
             <option key={board.id} value={board.id}>
@@ -473,7 +522,7 @@ function MoveCardSection({
           value={selectedAfterId}
           onChange={(event) => setAfterId(event.target.value)}
           disabled={pending}
-          className="w-full rounded-md border px-3 py-2"
+          className="field"
         >
           <option value="">First</option>
           {places.map((item) => (
@@ -485,7 +534,7 @@ function MoveCardSection({
       </div>
       <button
         type="button"
-        className="self-start rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+        className="btn self-start"
         disabled={pending || unchanged}
         onClick={() => void handleMove()}
       >

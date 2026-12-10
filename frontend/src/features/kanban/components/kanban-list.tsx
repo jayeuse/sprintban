@@ -11,30 +11,32 @@ import { kanbanListQuery, useCreateKanban, useDeleteKanban, useRenameKanban } fr
 import type { Kanban } from "../schema";
 import { NameForm } from "./name-form";
 
-const button = "rounded-md border px-3 py-1.5 text-sm disabled:opacity-50";
-
 export function KanbanList() {
   const query = useQuery(kanbanListQuery);
 
   return (
     <section className="flex w-full flex-col gap-6">
-      <CreateKanbanForm />
+      <div className="sheet w-full max-w-md p-4">
+        <CreateKanbanForm />
+      </div>
 
       {query.isPending ? <ListSkeleton /> : null}
 
       {query.isError ? (
         <div role="alert" className="flex flex-col items-start gap-2">
-          <p>Could not load your kanbans.</p>
-          <button type="button" className={button} onClick={() => void query.refetch()}>
+          <p className="text-danger">Could not load your kanbans.</p>
+          <button type="button" className="btn" onClick={() => void query.refetch()}>
             Retry
           </button>
         </div>
       ) : null}
 
       {query.isSuccess ? (
-        <ul className="flex flex-col divide-y rounded-md border">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-6">
           {query.data.length === 0 ? (
-            <li className="p-4 text-sm text-muted">No kanbans yet. Create the first one above.</li>
+            <li className="blank-note p-4 text-sm text-muted">
+              No kanbans yet. Create the first one above.
+            </li>
           ) : (
             query.data.map((kanban) => <KanbanRow key={kanban.id} kanban={kanban} />)
           )}
@@ -74,49 +76,51 @@ function KanbanRow({ kanban }: { kanban: Kanban }) {
   }
 
   return (
-    <li className="flex flex-col gap-3 p-4">
-      {editing ? (
-        <NameForm
-          label="Kanban name"
-          submitLabel="Save name"
-          initialValue={kanban.kanban_name}
-          onCancel={() => setEditing(false)}
-          onSave={async (name) => {
-            await renameKanban.mutateAsync({ id: kanban.id, name });
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="break-words font-medium">{kanban.kanban_name}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`/kanbans/${kanban.id}`}
-              aria-label={`Open ${kanban.kanban_name}`}
-              className={button}
-            >
-              Open
-            </Link>
-            <button type="button" className={button} onClick={() => setEditing(true)}>
-              Rename
-            </button>
-            <ConfirmButton
-              label="Delete"
-              question={`Delete "${kanban.kanban_name}"?`}
-              confirmLabel="Delete kanban"
-              pending={deleteKanban.isPending}
-              onConfirm={() => {
-                void handleDelete();
-              }}
-            />
+    <li className="mini-board">
+      <div className="surface gap-4 p-4">
+        {editing ? (
+          <NameForm
+            label="Kanban name"
+            submitLabel="Save name"
+            initialValue={kanban.kanban_name}
+            onCancel={() => setEditing(false)}
+            onSave={async (name) => {
+              await renameKanban.mutateAsync({ id: kanban.id, name });
+              setEditing(false);
+            }}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col justify-between gap-6">
+            <span className="font-marker text-2xl font-bold break-words">{kanban.kanban_name}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/kanbans/${kanban.id}`}
+                aria-label={`Open ${kanban.kanban_name}`}
+                className="btn btn-primary"
+              >
+                Open
+              </Link>
+              <button type="button" className="btn" onClick={() => setEditing(true)}>
+                Rename
+              </button>
+              <ConfirmButton
+                label="Delete"
+                question={`Delete "${kanban.kanban_name}"?`}
+                confirmLabel="Delete kanban"
+                pending={deleteKanban.isPending}
+                onConfirm={() => {
+                  void handleDelete();
+                }}
+              />
+            </div>
           </div>
-        </div>
-      )}
-      {failure ? (
-        <p role="alert" className="text-sm text-danger">
-          {failure}
-        </p>
-      ) : null}
+        )}
+        {failure ? (
+          <p role="alert" className="text-sm text-danger">
+            {failure}
+          </p>
+        ) : null}
+      </div>
     </li>
   );
 }

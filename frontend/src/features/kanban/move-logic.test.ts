@@ -20,6 +20,8 @@ function card(id: string, name: string, version = 1): Card {
     description: "",
     position: 1000,
     version,
+    card_type: "task",
+    entered_at: null,
   };
 }
 

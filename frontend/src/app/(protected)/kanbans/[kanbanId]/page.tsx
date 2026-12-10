@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { BoardPage } from "@/components/whiteboard";
 import { KanbanBoard } from "@/features/kanban/components/kanban-board";
 import { KanbanNotFound } from "@/features/kanban/components/kanban-not-found";
 import { requireClaims } from "@/lib/auth";
@@ -12,9 +13,9 @@ export default async function KanbanPage({ params }: { params: Promise<{ kanbanI
 
   if (!z.uuid().safeParse(kanbanId).success) {
     return (
-      <main className="flex min-h-dvh flex-col">
+      <BoardPage>
         <KanbanNotFound />
-      </main>
+      </BoardPage>
     );
   }
 

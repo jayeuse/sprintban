@@ -112,7 +112,12 @@ export function applyCardMove(boards: Board[], cardId: string, placement: MovePl
       : targetCards.findIndex((item) => item.id === placement.afterId) + 1;
   if (placement.afterId !== null && insertIndex === 0) return boards;
 
-  const moved: Card = { ...card, board_id: target.id };
+  // A new column starts its own tally. A reorder keeps the old one.
+  const moved: Card = {
+    ...card,
+    board_id: target.id,
+    ...(source.id === target.id ? {} : { entered_at: new Date().toISOString() }),
+  };
   const nextTarget = [
     ...targetCards.slice(0, insertIndex),
     moved,

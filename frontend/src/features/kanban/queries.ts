@@ -16,6 +16,7 @@ import {
   setBoardDone,
   updateCard,
 } from "./api";
+import type { CardType } from "./schema";
 
 export const kanbanKeys = {
   all: ["kanban"] as const,
@@ -135,12 +136,14 @@ export function useUpdateCard() {
       version,
       name,
       description,
+      cardType,
     }: {
       id: string;
       version: number;
       name: string;
       description: string;
-    }) => updateCard({ id, version, name, description }),
+      cardType?: CardType;
+    }) => updateCard({ id, version, name, description, cardType }),
     onSuccess: async (_version, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),

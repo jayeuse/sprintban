@@ -6,8 +6,8 @@ import {
   DragOverlay,
   KeyboardSensor,
   MouseSensor,
+  pointerWithin,
   TouchSensor,
-  useDroppable,
   useSensor,
   useSensors,
   type Announcements,
@@ -23,20 +23,19 @@ import {
   horizontalListSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { ConfirmButton } from "@/components/confirm-button";
+import { BackIcon } from "@/components/icons";
 import { BoardSkeleton } from "@/components/skeleton";
+import { Frame } from "@/components/whiteboard";
 
 import { KanbanApiError } from "../api";
+import { KanbanMovesProvider, useRequiredKanbanMoves } from "../move-controller";
 import {
-  boardMovePlacement,
   dragAnnouncement,
   planBoardDrop,
   planCardDrop,
@@ -44,31 +43,17 @@ import {
   type DragName,
   type MovePlacement,
 } from "../move-logic";
-import { KanbanMovesProvider, useRequiredKanbanMoves } from "../move-controller";
-import {
-  kanbanDetailQuery,
-  useCreateBoard,
-  useCreateCard,
-  useDeleteBoard,
-  useRenameBoard,
-  useSetBoardDone,
-} from "../queries";
-import type { Board, Card, KanbanDetail } from "../schema";
+import { daysSince } from "../note-facts";
+import { kanbanDetailQuery, useCreateBoard, useDeleteCard } from "../queries";
+import type { Card, CardType, KanbanDetail } from "../schema";
+import { BoardColumn, newCardInputId } from "./board-column";
 import { CardDrawer } from "./card-drawer";
 import { KanbanNotFound } from "./kanban-not-found";
 import { NameForm } from "./name-form";
-
-const button = "rounded-md border px-3 py-2 text-sm disabled:opacity-50";
+import { cardElementId, NoteFace } from "./note";
+import { ERASER_ID, ToolLedge } from "./tool-ledge";
 
 type DragState = DragName & { id: string };
-
-function cardElementId(cardId: string) {
-  return `card-${cardId}`;
-}
-
-function columnDropId(boardId: string) {
-  return `column:${boardId}`;
-}
 
 function dragType(data: unknown): "card" | "board" | "column" | null {
   if (typeof data !== "object" || data === null || !("type" in data)) return null;
@@ -125,8 +110,14 @@ function cardDropTarget(over: Over, active: DragEndEvent["active"]): CardDropTar
   const type = dragType(over.data.current);
   if (type === "card") {
     const dragged = active.rect.current.translated;
+    // Notes wrap in rows, so "after" means further right in the row, or in a lower row.
     const after =
-      dragged !== null && dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2;
+      dragged !== null &&
+      (dragged.left + dragged.width / 2 - (over.rect.left + over.rect.width / 2)) /
+        over.rect.width +
+        (dragged.top + dragged.height / 2 - (over.rect.top + over.rect.height / 2)) /
+          over.rect.height >
+        0;
     return { kind: "card", id: String(over.id), after };
   }
   if (type === "column") {
@@ -152,18 +143,6 @@ function prefersReducedMotion() {
 
 function usePrefersReducedMotion() {
   return useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false);
-}
-
-function transformStyle(
-  transform: { x: number; y: number } | null,
-  transition: string | null | undefined,
-  reducedMotion: boolean,
-) {
-  if (!transform) return undefined;
-  return {
-    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-    transition: reducedMotion ? undefined : (transition ?? undefined),
-  };
 }
 
 export function KanbanBoard({ kanbanId }: { kanbanId: string }) {
@@ -200,32 +179,44 @@ export function KanbanBoard({ kanbanId }: { kanbanId: string }) {
     }
   }
 
-  return (
-    <main className="flex h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <Link href="/kanbans" className="py-1 text-sm underline">
+  const top = (
+    <>
+      <header className="flex flex-wrap items-center gap-x-5 px-4 pt-2">
+        <Link href="/kanbans" className="link text-sm">
+          <BackIcon />
           All kanbans
         </Link>
-        <h1 className="text-xl font-semibold">{kanban?.kanban_name ?? "Kanban"}</h1>
+        <h1 className="text-2xl break-words sm:text-3xl">{kanban?.kanban_name ?? "Kanban"}</h1>
       </header>
-
-      {query.isPending ? <BoardSkeleton /> : null}
-
       {query.isError ? (
         <div role="alert" className="flex flex-col items-start gap-2 p-4">
-          <p>Could not load this kanban.</p>
-          <button type="button" className={button} onClick={() => void query.refetch()}>
+          <p className="text-danger">Could not load this kanban.</p>
+          <button type="button" className="btn" onClick={() => void query.refetch()}>
             Retry
           </button>
         </div>
       ) : null}
+    </>
+  );
 
-      {query.data === null ? <KanbanNotFound /> : null}
+  return (
+    <main className="flex h-dvh flex-col p-1.5 sm:p-3">
       {/* A failed refresh keeps the loaded board, so typed text is not lost. */}
       <KanbanMovesProvider kanbanId={kanbanId}>
         {query.data ? (
-          <BoardColumns kanban={query.data} cardOpen={cardId !== null} onOpenCard={openCard} />
-        ) : null}
+          <BoardColumns
+            top={top}
+            kanban={query.data}
+            cardOpen={cardId !== null}
+            onOpenCard={openCard}
+          />
+        ) : (
+          <Frame>
+            {top}
+            {query.isPending ? <BoardSkeleton /> : null}
+            {query.data === null ? <KanbanNotFound /> : null}
+          </Frame>
+        )}
         {cardId ? <CardDrawer kanbanId={kanbanId} cardId={cardId} onClose={closeCard} /> : null}
       </KanbanMovesProvider>
     </main>
@@ -233,10 +224,12 @@ export function KanbanBoard({ kanbanId }: { kanbanId: string }) {
 }
 
 function BoardColumns({
+  top,
   kanban,
   cardOpen,
   onOpenCard,
 }: {
+  top: ReactNode;
   kanban: KanbanDetail;
   cardOpen: boolean;
   onOpenCard: (cardId: string) => void;
@@ -248,17 +241,26 @@ function BoardColumns({
   // Where a card from another board will land. Inside one board the list itself shows it.
   const [landing, setLanding] = useState<MovePlacement | null>(null);
 
+  const [filter, setFilter] = useState<CardType | null>(null);
+  const [erasing, setErasing] = useState<Card | null>(null);
+  const [eraseFailure, setEraseFailure] = useState<string | null>(null);
+  const deleteCard = useDeleteCard();
+
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  const cards = new Map<string, Card>();
   const cardNames = new Map<string, string>();
   const boardNames = new Map<string, string>();
   for (const board of kanban.boards) {
     boardNames.set(board.id, board.board_name);
-    for (const card of board.cards) cardNames.set(card.id, card.card_name);
+    for (const card of board.cards) {
+      cards.set(card.id, card);
+      cardNames.set(card.id, card.card_name);
+    }
   }
 
   const announcements: Announcements = {
@@ -269,6 +271,7 @@ function BoardColumns({
     onDragOver({ active, over }) {
       const name = draggedName(active, cardNames, boardNames);
       if (!name) return undefined;
+      if (over?.id === ERASER_ID) return `Over the eraser. Drop to delete "${name.name}".`;
       return dragAnnouncement("over", name, overName(over, cardNames, boardNames));
     },
     onDragEnd({ active, over }) {
@@ -284,6 +287,12 @@ function BoardColumns({
 
   const collisionDetection: CollisionDetection = (args) => {
     const activeType = dragType(args.active.data.current);
+    // The eraser takes a note only when the pointer is on it.
+    if (activeType === "card") {
+      const eraser = args.droppableContainers.filter((container) => container.id === ERASER_ID);
+      const hit = pointerWithin({ ...args, droppableContainers: eraser });
+      if (hit.length > 0) return hit;
+    }
     const containers = args.droppableContainers.filter((container) => {
       const type = dragType(container.data.current);
       return activeType === "board" ? type === "board" : type === "card" || type === "column";
@@ -327,7 +336,10 @@ function BoardColumns({
     const { over } = event;
     if (!over) return;
 
-    if (type === "card") {
+    if (type === "card" && over.id === ERASER_ID) {
+      setEraseFailure(null);
+      setErasing(cards.get(activeId) ?? null);
+    } else if (type === "card") {
       const target = cardDropTarget(over, event.active);
       if (!target) return;
       const placement = planCardDrop(kanban.boards, activeId, target);
@@ -344,361 +356,109 @@ function BoardColumns({
     setLanding(null);
   }
 
+  async function confirmErase() {
+    if (!erasing) return;
+    try {
+      await deleteCard.mutateAsync(erasing.id);
+    } catch (error) {
+      setEraseFailure(
+        error instanceof KanbanApiError && error.code === "SB001"
+          ? "This card is no longer there."
+          : "Could not delete the card. Try again.",
+      );
+    }
+    setErasing(null);
+  }
+
+  function startNewCard() {
+    const first = kanban.boards[0];
+    if (!first) return;
+    setFilter(null);
+    const input = document.getElementById(newCardInputId(first.id));
+    input?.focus();
+    input?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }
+
+  const draggedCard = activeDrag?.kind === "card" ? cards.get(activeDrag.id) : undefined;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* The open card shows its own copy. */}
-      {moves.notice && !cardOpen ? (
-        <p role="alert" className="border-b px-4 py-2 text-sm text-danger">
-          {moves.notice}
-        </p>
-      ) : null}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={collisionDetection}
-        // The default speed passes a whole column on a phone before a person can react.
-        autoScroll={{ acceleration: 3 }}
-        accessibility={{ announcements }}
-        onDragStart={handleDragStart}
-        onDragMove={handleDragMove}
-        onDragEnd={handleDragEnd}
-        onDragCancel={handleDragCancel}
-        onDragAbort={handleDragCancel}
-      >
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collisionDetection}
+      // The default speed passes a whole column on a phone before a person can react.
+      autoScroll={{ acceleration: 3 }}
+      accessibility={{ announcements }}
+      onDragStart={handleDragStart}
+      onDragMove={handleDragMove}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+      onDragAbort={handleDragCancel}
+    >
+      <Frame>
+        {top}
+        {/* The open card shows its own copy. */}
+        {moves.notice && !cardOpen ? (
+          <p role="alert" className="px-4 py-2 text-sm font-bold text-danger">
+            {moves.notice}
+          </p>
+        ) : null}
         <div
-          className={`flex min-h-0 flex-1 gap-4 overflow-x-auto p-4 ${
-            dragging
-              ? "snap-none"
-              : "snap-x snap-mandatory scroll-px-4 xl:snap-none xl:overflow-y-hidden"
+          className={`flex min-h-0 flex-1 overflow-x-auto px-2 pb-1 ${
+            dragging ? "snap-none" : "snap-x snap-mandatory scroll-px-2 xl:snap-none"
           }`}
         >
           <SortableContext
             items={kanban.boards.map((board) => board.id)}
             strategy={horizontalListSortingStrategy}
           >
-            {kanban.boards.map((board) => (
+            {kanban.boards.map((board, index) => (
               <BoardColumn
                 key={board.id}
                 board={board}
                 boards={kanban.boards}
+                index={index}
+                filter={filter}
                 landing={landing?.boardId === board.id ? landing : null}
+                dragging={dragging}
+                reducedMotion={reducedMotion}
                 onOpenCard={onOpenCard}
+                // A new note is a task. A filter for another type would hide it.
+                onAdded={() => setFilter((current) => (current === "task" ? current : null))}
               />
             ))}
           </SortableContext>
           <NewBoardColumn kanbanId={kanban.id} />
         </div>
-        <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
-          {activeDrag ? <DragPreview drag={activeDrag} /> : null}
-        </DragOverlay>
-      </DndContext>
+      </Frame>
+      <ToolLedge
+        canAdd={kanban.boards.length > 0}
+        canErase={cards.size > 0}
+        filter={filter}
+        erasing={erasing}
+        erasePending={deleteCard.isPending}
+        failure={eraseFailure}
+        onNewCard={startNewCard}
+        onFilter={setFilter}
+        onConfirmErase={() => void confirmErase()}
+        onCancelErase={() => setErasing(null)}
+      />
+      <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
+        {activeDrag ? <DragPreview drag={activeDrag} card={draggedCard} /> : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
+
+function DragPreview({ drag, card }: { drag: DragState; card: Card | undefined }) {
+  if (drag.kind === "board" || !card) {
+    return <div className="sheet font-marker w-56 p-3 text-xl font-bold">{drag.name}</div>;
+  }
+  return (
+    <div className="note note-lifted">
+      <div className={`note-face paper paper-${card.card_type}`}>
+        <NoteFace card={card} days={daysSince(card.entered_at)} />
+      </div>
     </div>
-  );
-}
-
-function BoardColumn({
-  board,
-  boards,
-  landing,
-  onOpenCard,
-}: {
-  board: Board;
-  boards: Board[];
-  landing: MovePlacement | null;
-  onOpenCard: (cardId: string) => void;
-}) {
-  const moves = useRequiredKanbanMoves();
-  const reducedMotion = usePrefersReducedMotion();
-  const [editing, setEditing] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const renameBoard = useRenameBoard();
-  const setBoardDone = useSetBoardDone();
-  const deleteBoard = useDeleteBoard();
-  const {
-    setNodeRef: setBoardNodeRef,
-    setActivatorNodeRef: setBoardHandleRef,
-    attributes: boardAttributes,
-    listeners: boardListeners,
-    transform: boardTransform,
-    transition: boardTransition,
-    isDragging: boardDragging,
-  } = useSortable({
-    id: board.id,
-    data: { type: "board" },
-    disabled: { draggable: moves.pendingBoardIds.has(board.id) },
-  });
-  const { setNodeRef: setColumnRef } = useDroppable({
-    id: columnDropId(board.id),
-    data: { type: "column", boardId: board.id },
-  });
-
-  const left = boardMovePlacement(boards, board.id, "left");
-  const right = boardMovePlacement(boards, board.id, "right");
-  const boardPending = moves.pendingBoardIds.has(board.id);
-
-  async function handleDone(checked: boolean) {
-    setFailure(null);
-    try {
-      await setBoardDone.mutateAsync({ id: board.id, done: checked });
-    } catch {
-      setFailure("Could not change the done column. Try again.");
-    }
-  }
-
-  async function handleDelete() {
-    setFailure(null);
-    try {
-      await deleteBoard.mutateAsync(board.id);
-    } catch (error) {
-      setFailure(deleteBoardMessage(error));
-    }
-  }
-
-  return (
-    <section
-      ref={setBoardNodeRef}
-      aria-label={board.board_name}
-      style={
-        boardDragging ? undefined : transformStyle(boardTransform, boardTransition, reducedMotion)
-      }
-      className={`flex h-full min-h-0 w-[85vw] shrink-0 snap-start flex-col overflow-hidden rounded-md border xl:w-80 ${
-        boardDragging ? "opacity-40" : ""
-      }`}
-    >
-      <header className="flex flex-col gap-3 border-b p-3">
-        {editing ? (
-          <NameForm
-            label="Board name"
-            submitLabel="Save name"
-            initialValue={board.board_name}
-            onCancel={() => setEditing(false)}
-            onSave={async (name) => {
-              await renameBoard.mutateAsync({ id: board.id, name });
-              setEditing(false);
-            }}
-          />
-        ) : (
-          <>
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="break-words font-medium">{board.board_name}</h2>
-              <button
-                type="button"
-                ref={setBoardHandleRef}
-                {...boardAttributes}
-                {...boardListeners}
-                aria-label={`Drag board "${board.board_name}"`}
-                disabled={boardPending}
-                className="flex h-11 w-11 shrink-0 touch-none items-center justify-center rounded-md border text-muted disabled:opacity-50"
-              >
-                <GripIcon />
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                className="py-1 text-sm underline disabled:opacity-50"
-                aria-label={`Move "${board.board_name}" left`}
-                disabled={!left || boardPending}
-                onClick={() => {
-                  if (left) void moves.moveBoard(board.id, left.afterId);
-                }}
-              >
-                Left
-              </button>
-              <button
-                type="button"
-                className="py-1 text-sm underline disabled:opacity-50"
-                aria-label={`Move "${board.board_name}" right`}
-                disabled={!right || boardPending}
-                onClick={() => {
-                  if (right) void moves.moveBoard(board.id, right.afterId);
-                }}
-              >
-                Right
-              </button>
-              <button
-                type="button"
-                className="py-1 text-sm underline"
-                onClick={() => setEditing(true)}
-              >
-                Rename
-              </button>
-              <label className="flex items-center gap-1 py-1 text-sm">
-                <input
-                  type="checkbox"
-                  checked={
-                    setBoardDone.isPending ? setBoardDone.variables.done : board.is_done_column
-                  }
-                  onChange={(event) => {
-                    void handleDone(event.target.checked);
-                  }}
-                  disabled={setBoardDone.isPending}
-                  aria-label={`Done column for ${board.board_name}`}
-                />
-                Done column
-              </label>
-              <ConfirmButton
-                label="Delete"
-                question={`Delete "${board.board_name}"?`}
-                confirmLabel="Delete board"
-                pending={deleteBoard.isPending}
-                onConfirm={() => {
-                  void handleDelete();
-                }}
-              />
-            </div>
-          </>
-        )}
-        {failure ? (
-          <p role="alert" className="text-sm text-danger">
-            {failure}
-          </p>
-        ) : null}
-      </header>
-      <div ref={setColumnRef} className="min-h-0 flex-1 overflow-y-auto p-3">
-        {board.cards.length === 0 ? (
-          <>
-            {landing ? <LandingLine className="mb-2" /> : null}
-            <p className="text-sm text-muted">No cards yet.</p>
-          </>
-        ) : (
-          <SortableContext
-            items={board.cards.map((card) => card.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <ul aria-label="Cards" className="flex flex-col gap-2">
-              {board.cards.map((card, index) => (
-                <SortableCard
-                  key={card.id}
-                  card={card}
-                  line={
-                    landing === null
-                      ? null
-                      : landing.afterId === card.id
-                        ? "below"
-                        : landing.afterId === null && index === 0
-                          ? "above"
-                          : null
-                  }
-                  onOpenCard={onOpenCard}
-                />
-              ))}
-            </ul>
-          </SortableContext>
-        )}
-      </div>
-      <div className="border-t p-3">
-        <AddCardForm boardId={board.id} />
-      </div>
-    </section>
-  );
-}
-
-/** Sits in the gap between cards, so no card shifts while the pointer is over it. */
-function LandingLine({ className }: { className: string }) {
-  return <span aria-hidden="true" className={`block h-0.5 rounded-full bg-current ${className}`} />;
-}
-
-function SortableCard({
-  card,
-  line,
-  onOpenCard,
-}: {
-  card: Card;
-  line: "above" | "below" | null;
-  onOpenCard: (cardId: string) => void;
-}) {
-  const moves = useRequiredKanbanMoves();
-  const reducedMotion = usePrefersReducedMotion();
-  const pending = moves.pendingCardIds.has(card.id);
-  const {
-    setNodeRef: setCardNodeRef,
-    setActivatorNodeRef: setCardHandleRef,
-    attributes: cardAttributes,
-    listeners: cardListeners,
-    transform: cardTransform,
-    transition: cardTransition,
-    isDragging: cardDragging,
-  } = useSortable({
-    id: card.id,
-    data: { type: "card", boardId: card.board_id },
-    disabled: { draggable: pending },
-  });
-
-  return (
-    <li
-      ref={setCardNodeRef}
-      style={
-        cardDragging ? undefined : transformStyle(cardTransform, cardTransition, reducedMotion)
-      }
-      className={`relative flex items-stretch gap-1 ${cardDragging ? "opacity-40" : ""}`}
-    >
-      {line ? (
-        <LandingLine
-          className={`absolute inset-x-0 ${line === "above" ? "-top-[5px]" : "-bottom-[5px]"}`}
-        />
-      ) : null}
-      <button
-        type="button"
-        id={cardElementId(card.id)}
-        onClick={() => onOpenCard(card.id)}
-        className="min-w-0 flex-1 rounded-md border px-3 py-2 text-left text-sm break-words hover:bg-neutral-100 dark:hover:bg-neutral-800"
-      >
-        {card.card_name}
-      </button>
-      <button
-        type="button"
-        ref={setCardHandleRef}
-        {...cardAttributes}
-        {...cardListeners}
-        aria-label={`Drag card "${card.card_name}"`}
-        disabled={pending}
-        className="flex h-11 w-11 shrink-0 touch-none items-center justify-center rounded-md border text-muted disabled:opacity-50"
-      >
-        <GripIcon />
-      </button>
-    </li>
-  );
-}
-
-function DragPreview({ drag }: { drag: DragState }) {
-  if (drag.kind === "board") {
-    return (
-      <div className="w-72 rounded-md border bg-white p-3 text-sm shadow dark:bg-neutral-950">
-        {drag.name}
-      </div>
-    );
-  }
-  return (
-    <div className="w-72 rounded-md border bg-white px-3 py-2 text-sm break-words shadow dark:bg-neutral-950">
-      {drag.name}
-    </div>
-  );
-}
-
-function GripIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4" fill="currentColor">
-      <circle cx="5" cy="4" r="1.3" />
-      <circle cx="11" cy="4" r="1.3" />
-      <circle cx="5" cy="8" r="1.3" />
-      <circle cx="11" cy="8" r="1.3" />
-      <circle cx="5" cy="12" r="1.3" />
-      <circle cx="11" cy="12" r="1.3" />
-    </svg>
-  );
-}
-
-function AddCardForm({ boardId }: { boardId: string }) {
-  const createCard = useCreateCard();
-  return (
-    <NameForm
-      label="New card name"
-      submitLabel="Add card"
-      resetOnSave
-      onSave={async (name) => {
-        await createCard.mutateAsync({ boardId, name });
-      }}
-    />
   );
 }
 
@@ -707,9 +467,13 @@ function NewBoardColumn({ kanbanId }: { kanbanId: string }) {
   return (
     <section
       aria-label="New board"
-      className="flex h-full min-h-0 w-[85vw] shrink-0 snap-start flex-col overflow-y-auto rounded-md border p-3 xl:w-80"
+      className="relative flex h-full min-h-0 w-[78vw] shrink-0 snap-start flex-col overflow-y-auto px-3 pt-4 sm:w-60"
     >
-      <h2 className="mb-3 font-medium">New board</h2>
+      <span
+        aria-hidden="true"
+        className="absolute top-2 bottom-2 left-0 border-l-2 border-dashed border-[#a9b2ba]"
+      />
+      <h2 className="mb-3 text-lg text-muted">New board</h2>
       <NameForm
         label="New board name"
         submitLabel="Add board"
@@ -720,14 +484,4 @@ function NewBoardColumn({ kanbanId }: { kanbanId: string }) {
       />
     </section>
   );
-}
-
-function deleteBoardMessage(error: unknown): string {
-  if (error instanceof KanbanApiError && error.code === "SB002") {
-    return "This board still has cards, so it was not deleted.";
-  }
-  if (error instanceof KanbanApiError && error.code === "SB001") {
-    return "This board is no longer there.";
-  }
-  return "Could not delete the board. Try again.";
 }

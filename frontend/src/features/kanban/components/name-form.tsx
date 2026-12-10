@@ -4,14 +4,14 @@ import { useId, useState, type FormEvent } from "react";
 
 import { nameSchema } from "../schema";
 
-const button = "rounded-md border px-3 py-2 text-sm disabled:opacity-50";
-
 export function NameForm({
   label,
   submitLabel,
   initialValue = "",
   resetOnSave = false,
   cancelLabel,
+  inputId,
+  inline = false,
   onSave,
   onCancel,
 }: {
@@ -20,10 +20,14 @@ export function NameForm({
   initialValue?: string;
   resetOnSave?: boolean;
   cancelLabel?: string;
+  inputId?: string;
+  /** Input and button on one line, for the add field under a column. */
+  inline?: boolean;
   onSave: (name: string) => Promise<void>;
   onCancel?: () => void;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = inputId ?? generatedId;
   const errorId = `${id}-error`;
   const [value, setValue] = useState(initialValue);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -54,8 +58,11 @@ export function NameForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-2">
-      <label htmlFor={id} className="text-sm font-medium">
+    <form
+      onSubmit={handleSubmit}
+      className={`flex w-full gap-2 ${inline ? "flex-wrap items-center" : "flex-col"}`}
+    >
+      <label htmlFor={id} className={`text-sm font-bold ${inline ? "w-full" : ""}`}>
         {label}
       </label>
       <input
@@ -65,7 +72,7 @@ export function NameForm({
         onChange={(event) => setValue(event.target.value)}
         aria-invalid={fieldError ? true : undefined}
         aria-describedby={fieldError ? errorId : undefined}
-        className="w-full rounded-md border px-3 py-2"
+        className={`field ${inline ? "flex-1" : ""}`}
       />
       {fieldError ? (
         <p id={errorId} role="alert" className="text-sm text-danger">
@@ -78,11 +85,11 @@ export function NameForm({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={pending} className={button}>
+        <button type="submit" disabled={pending} className="btn">
           {submitLabel}
         </button>
         {onCancel ? (
-          <button type="button" onClick={onCancel} className={button}>
+          <button type="button" onClick={onCancel} className="btn">
             {cancelLabel ?? "Cancel"}
           </button>
         ) : null}

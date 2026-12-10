@@ -99,7 +99,12 @@ async function openBoard(name: string): Promise<HTMLElement> {
 function cardNames(region: HTMLElement): string[] {
   return within(region)
     .queryAllByRole("listitem")
-    .map((item) => item.textContent ?? "");
+    .map((item) => item.querySelector("[data-card-title]")?.textContent ?? "");
+}
+
+/** Column actions sit behind one button, so the header stays a heading. */
+async function openOptions(user: ReturnType<typeof renderWithQuery>["user"], region: HTMLElement) {
+  await user.click(within(region).getByRole("button", { name: /^Options for / }));
 }
 
 function deferred() {
@@ -137,7 +142,7 @@ test("shows the kanban and its boards in the served order", async () => {
   expect(within(await openBoard("Second")).getByText("No cards yet.")).toBeInTheDocument();
 
   expect(query?.searchParams.get("select")).toBe(
-    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,board_id,card_name,description,position,version))",
+    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,board_id,card_name,description,position,version,card_type,events(event_type,event_detail,created_at)))",
   );
   expect(query?.searchParams.get("id")).toBe(`eq.${KANBAN_ID}`);
   expect(query?.searchParams.get("is_deleted")).toBe("eq.false");
@@ -265,6 +270,7 @@ test("renames a board and sends only the name column", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await openOptions(user, region);
   await user.click(within(region).getByRole("button", { name: "Rename" }));
   const input = within(region).getByLabelText("Board name");
   await user.clear(input);
@@ -289,6 +295,7 @@ test("sets the done column flag and shows the server state", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await openOptions(user, region);
   const checkbox = within(region).getByRole("checkbox", { name: "Done column for First" });
   expect(checkbox).not.toBeChecked();
 
@@ -308,6 +315,7 @@ test("shows the chosen done flag while the save is still running", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await openOptions(user, region);
   const checkbox = within(region).getByRole("checkbox", { name: "Done column for First" });
   await user.click(checkbox);
 
@@ -329,6 +337,7 @@ test("deletes a board after a confirm and calls the function", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await openOptions(user, region);
   await user.click(within(region).getByRole("button", { name: "Delete" }));
   expect(within(region).getByText('Delete "First"?')).toBeInTheDocument();
   await user.click(within(region).getByRole("button", { name: "Delete board" }));
@@ -356,6 +365,7 @@ test("SB002 keeps the board and explains that it still has cards", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await openOptions(user, region);
   await user.click(within(region).getByRole("button", { name: "Delete" }));
   await user.click(within(region).getByRole("button", { name: "Delete board" }));
 
@@ -384,6 +394,7 @@ test("SB001 refreshes the board view", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await openOptions(user, region);
   await user.click(within(region).getByRole("button", { name: "Delete" }));
   await user.click(within(region).getByRole("button", { name: "Delete board" }));
 
@@ -482,6 +493,7 @@ test("moves a board left and right with its buttons and keeps the server order",
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const second = await openBoard("Second");
+  await openOptions(user, second);
   await user.click(within(second).getByRole("button", { name: 'Move "Second" left' }));
 
   expect(headingNames()).toEqual(["Second", "First", "New board"]);
@@ -492,6 +504,7 @@ test("moves a board left and right with its buttons and keeps the server order",
   await waitFor(() => expect(headingNames()).toEqual(["Second", "First", "New board"]));
 
   const movedSecond = await openBoard("Second");
+  await openOptions(user, movedSecond);
   await user.click(within(movedSecond).getByRole("button", { name: 'Move "Second" right' }));
   await waitFor(() => expect(headingNames()).toEqual(["First", "Second", "New board"]));
 
@@ -730,11 +743,13 @@ test("an earlier move does not refetch over a later optimistic move", async () =
   );
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
+  await openOptions(user, await openBoard("Second"));
   await user.click(
     within(await openBoard("Second")).getByRole("button", { name: 'Move "Second" left' }),
   );
   expect(headingNames()).toEqual(["Second", "First", "Last", "New board"]);
 
+  await openOptions(user, await openBoard("First"));
   await user.click(
     within(await openBoard("First")).getByRole("button", { name: 'Move "First" left' }),
   );
@@ -748,4 +763,84 @@ test("an earlier move does not refetch over a later optimistic move", async () =
   second.resolve();
   await waitFor(() => expect(getCalls).toBe(2));
   await waitFor(() => expect(headingNames()).toEqual(["First", "Second", "Last", "New board"]));
+});
+
+test("a note says its type and its days in the column", async () => {
+  const sixDaysAgo = new Date(Date.now() - 6 * 86_400_000).toISOString();
+  server.use(
+    detailHandler(() => [
+      {
+        ...FIRST,
+        cards: [
+          {
+            ...FIRST_CARD,
+            card_type: "bug",
+            events: [{ event_type: "created", event_detail: {}, created_at: sixDaysAgo }],
+          },
+        ],
+      },
+    ]),
+  );
+  renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const note = await screen.findByRole("button", { name: "First card" });
+  expect(note).toHaveAccessibleDescription("Bug, 6 days in this column");
+});
+
+test("a marker shows only the notes of its type, and a second press shows all", async () => {
+  server.use(
+    detailHandler(() => [{ ...FIRST, cards: [{ ...FIRST_CARD, card_type: "bug" }, SECOND_CARD] }]),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  const marker = screen.getByRole("button", { name: "Show only Bug" });
+  await user.click(marker);
+  expect(marker).toHaveAttribute("aria-pressed", "true");
+  expect(cardNames(first)).toEqual(["First card"]);
+  expect(within(first).getByText("1 of 2")).toBeInTheDocument();
+
+  await user.click(marker);
+  expect(cardNames(first)).toEqual(["First card", "Second card"]);
+});
+
+test("the note pad starts a card in the first column", async () => {
+  server.use(detailHandler(() => [FIRST, SECOND]));
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  await user.click(screen.getByRole("button", { name: "New card" }));
+  expect(within(first).getByLabelText("New card name")).toHaveFocus();
+});
+
+test("a new note stays visible when another type is filtered", async () => {
+  let cards = [{ ...FIRST_CARD, card_type: "bug" }];
+  server.use(
+    detailHandler(() => [{ ...FIRST, cards }]),
+    http.post(`${REST_URL}/rpc/create_card`, () => {
+      cards = [...cards, { ...SECOND_CARD, card_type: "task" }];
+      return HttpResponse.json(SECOND_CARD.id);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  await user.click(screen.getByRole("button", { name: "Show only Bug" }));
+  await user.type(within(first).getByLabelText("New card name"), "Second card{Enter}");
+
+  await waitFor(() => expect(cardNames(first)).toEqual(["First card", "Second card"]));
+});
+
+test("focus goes back to the options button after a board moves from its menu", async () => {
+  server.use(
+    detailHandler(() => [FIRST, SECOND]),
+    http.post(`${REST_URL}/rpc/move_board`, () => new HttpResponse(null, { status: 204 })),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  await openOptions(user, first);
+  await user.click(within(first).getByRole("button", { name: 'Move "First" right' }));
+
+  expect(screen.getByRole("button", { name: "Options for First" })).toHaveFocus();
 });

@@ -2,8 +2,6 @@
 
 import { useState } from "react";
 
-const button = "rounded-md border px-3 py-1.5 text-sm disabled:opacity-50";
-
 /** A destructive action takes two deliberate clicks, and the question names the thing. */
 export function ConfirmButton({
   label,
@@ -22,23 +20,18 @@ export function ConfirmButton({
 
   if (!asking) {
     return (
-      <button type="button" className={button} onClick={() => setAsking(true)}>
+      <button type="button" className="btn" onClick={() => setAsking(true)}>
         {label}
       </button>
     );
   }
   return (
     <div role="group" aria-label={question} className="flex flex-wrap items-center gap-2">
-      <span className="text-sm">{question}</span>
-      <button
-        type="button"
-        className={`${button} text-danger`}
-        disabled={pending}
-        onClick={onConfirm}
-      >
+      <span className="text-sm font-bold">{question}</span>
+      <button type="button" className="btn text-danger" disabled={pending} onClick={onConfirm}>
         {confirmLabel}
       </button>
-      <button type="button" className={button} autoFocus onClick={() => setAsking(false)}>
+      <button type="button" className="btn" autoFocus onClick={() => setAsking(false)}>
         Keep it
       </button>
     </div>

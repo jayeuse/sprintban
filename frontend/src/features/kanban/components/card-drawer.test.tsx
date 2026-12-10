@@ -539,3 +539,27 @@ test("a refused move says why inside the drawer", async () => {
     '"Fix login" changed elsewhere, so it was not moved.',
   );
 });
+
+test("saves a new type with the card, and sends no type when it is unchanged", async () => {
+  const bodies: unknown[] = [];
+  server.use(
+    kanbanHandler(() => [CARD]),
+    historyHandler(() => [CREATED]),
+    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(bodies.length + 1);
+    }),
+  );
+  const { user } = renderWithMoves();
+
+  await screen.findByLabelText("Card name");
+  expect(screen.getByRole("radio", { name: "Task" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Save card" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  await user.click(screen.getByRole("radio", { name: "Bug" }));
+  await user.click(screen.getByRole("button", { name: "Save card" }));
+  await waitFor(() => expect(bodies).toHaveLength(2));
+
+  expect(bodies[0]).not.toHaveProperty("p_card_type");
+  expect(bodies[1]).toMatchObject({ p_card_type: "bug" });
+});

@@ -46,24 +46,18 @@ export function SignInForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className="flex flex-col gap-1 text-sm font-bold">
         Email
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          className="rounded-md border px-3 py-2"
-        />
+        <input name="email" type="email" autoComplete="email" required className="field" />
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className="flex flex-col gap-1 text-sm font-bold">
         Password
         <input
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className="rounded-md border px-3 py-2"
+          className="field"
         />
       </label>
       {failed ? (
@@ -71,7 +65,7 @@ export function SignInForm() {
           {FAILURE_MESSAGE}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className="rounded-md border px-3 py-2">
+      <button type="submit" disabled={pending} className="btn btn-primary">
         Sign in
       </button>
     </form>

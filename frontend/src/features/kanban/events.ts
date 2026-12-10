@@ -14,6 +14,7 @@ const editedDetailSchema = z.object({
   changes: z.object({
     card_name: changeSchema.optional(),
     description: changeSchema.optional(),
+    card_type: changeSchema.optional(),
   }),
 });
 
@@ -37,7 +38,10 @@ export function describeCardEvent(event: CardEvent): string {
     case "edited": {
       const parsed = editedDetailSchema.safeParse(event.event_detail);
       if (!parsed.success) return GENERIC;
-      const { card_name, description } = parsed.data.changes;
+      const { card_name, description, card_type } = parsed.data.changes;
+      if (card_type && !card_name && !description) {
+        return `Changed the type from ${card_type.from} to ${card_type.to}.`;
+      }
       if (card_name && description) {
         return `Renamed "${card_name.from}" to "${card_name.to}" and edited the description.`;
       }
