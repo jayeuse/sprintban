@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   createBoard,
@@ -12,9 +12,11 @@ import {
   deleteCardType,
   deleteKanban,
   getKanban,
+  getMyProfile,
   KanbanApiError,
   listCardEvents,
   listKanbans,
+  listPeople,
   renameBoard,
   renameKanban,
   setBoardDone,
@@ -25,6 +27,7 @@ import {
 } from "./api";
 import type { TagColour } from "./card-tags";
 import type { Paper } from "./card-types";
+import type { Person } from "./people";
 
 export const kanbanKeys = {
   all: ["kanban"] as const,
@@ -36,6 +39,22 @@ export const cardKeys = {
   all: ["card"] as const,
   history: (id: string) => [...cardKeys.all, "history", id] as const,
 };
+
+export const peopleKeys = {
+  all: ["people"] as const,
+  list: () => [...peopleKeys.all, "list"] as const,
+  me: () => [...peopleKeys.all, "me"] as const,
+};
+
+export const peopleQuery = queryOptions({
+  queryKey: peopleKeys.list(),
+  queryFn: () => listPeople(),
+});
+
+export const myProfileQuery = queryOptions({
+  queryKey: peopleKeys.me(),
+  queryFn: () => getMyProfile(),
+});
 
 export const kanbanListQuery = queryOptions({
   queryKey: kanbanKeys.list(),
@@ -244,4 +263,15 @@ export function useSetCardTag() {
     // Also after a failure: a gone card or tag must leave the screen.
     onSettled: refresh,
   });
+}
+
+/**
+ * Who to pin, by id. Nobody, until a second person has worked in the kanban: with one person
+ * every note would carry the same pin.
+ */
+export function usePins(workerIds: string[]): (ids: string[]) => Person[] {
+  const several = new Set(workerIds).size > 1;
+  const query = useQuery({ ...peopleQuery, enabled: several });
+  return (ids) =>
+    several ? ids.flatMap((id) => query.data?.find((person) => person.id === id) ?? []) : [];
 }

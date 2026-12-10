@@ -6,11 +6,13 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 import type { TagColour } from "./card-tags";
 import type { Paper } from "./card-types";
+import { personFrom, type Person } from "./people";
 import {
   cardEventListSchema,
   insertedRowSchema,
   kanbanDetailSchema,
   kanbanListSchema,
+  profileListSchema,
   type CardEvent,
   type Kanban,
   type KanbanDetail,
@@ -138,7 +140,7 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
     .select(
-      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, tag_ids, events(event_type, event_detail, created_at))), card_types(type_key, type_name, paper), card_tags(tag_id, tag_name, colour)",
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, tag_ids, events(event_type, event_detail, created_at), workers:events(performed_by))), card_types(type_key, type_name, paper), card_tags(tag_id, tag_name, colour)",
     )
     .eq("id", id)
     .eq("is_deleted", false)
@@ -152,6 +154,8 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
     .order("id", { referencedTable: "boards", ascending: true })
     .order("position", { referencedTable: "boards.cards", ascending: true })
     .order("id", { referencedTable: "boards.cards", ascending: true })
+    // The first to work on a card keeps the first pin.
+    .order("created_at", { referencedTable: "boards.cards.workers", ascending: true })
     .order("position", { referencedTable: "card_types", ascending: true })
     .order("position", { referencedTable: "card_tags", ascending: true })
     .maybeSingle();
@@ -358,4 +362,40 @@ export async function setCardTag(cardId: string, tagId: string, on: boolean): Pr
   });
 
   unwrap(result, z.unknown());
+}
+
+export async function listPeople(): Promise<Person[]> {
+  const result = await createBrowserSupabaseClient()
+    .from("profiles")
+    .select("id, first_name, last_name")
+    .eq("is_deleted", false);
+
+  return unwrap(result, profileListSchema).map((row) =>
+    personFrom(row.id, row.first_name, row.last_name),
+  );
+}
+
+async function signedInId(): Promise<string | null> {
+  const { data } = await createBrowserSupabaseClient().auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
+export async function getMyProfile(): Promise<Person | null> {
+  const id = await signedInId();
+  if (!id) return null;
+  return (await listPeople()).find((person) => person.id === id) ?? null;
+}
+
+/** The first word is the first name; the rest is the last name. */
+export async function updateMyName(name: string): Promise<void> {
+  const id = await signedInId();
+  if (!id) throw new SessionEndedError();
+  const [first = "", ...rest] = name.split(/\s+/);
+  const result = await createBrowserSupabaseClient()
+    .from("profiles")
+    .update({ first_name: first, last_name: rest.join(" ") })
+    .eq("id", id)
+    .select("id");
+
+  unwrap(result, insertedRowSchema);
 }

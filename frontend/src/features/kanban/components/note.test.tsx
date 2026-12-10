@@ -13,6 +13,7 @@ const CARD = {
   version: 1,
   card_type: "task" as const,
   tag_ids: [],
+  worker_ids: [],
   entered_at: null,
 };
 
@@ -26,6 +27,7 @@ test("a note dropped on the eraser asks on the note itself", async () => {
         card={CARD}
         type={{ key: "task", name: "Task", paper: "yellow" }}
         tags={[]}
+        people={[]}
         landing={null}
         pending={false}
         reducedMotion

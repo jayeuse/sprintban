@@ -23,15 +23,17 @@ import { describeCardEvent } from "../events";
 import { isSameCardPlacement } from "../move-logic";
 import { useKanbanMovesContext } from "../move-controller";
 import { daysSince } from "../note-facts";
+import { namesOf, type Person } from "../people";
 import {
   cardHistoryQuery,
   kanbanDetailQuery,
   useDeleteCard,
+  usePins,
   useSetCardTag,
   useUpdateCard,
 } from "../queries";
 import { descriptionSchema, nameSchema, type Board, type Card, type KanbanDetail } from "../schema";
-import { Tally, TagTabs } from "./note";
+import { Pins, Tally, TagTabs } from "./note";
 
 /** Answers whether the note may close. It saves what was written first. */
 type CloseGuard = () => true | Promise<boolean>;
@@ -61,6 +63,11 @@ export function CardDrawer({
   const boardQuery = useQuery(kanbanDetailQuery(kanbanId));
   const validCardId = z.uuid().safeParse(cardId).success;
   const card = validCardId ? findCard(boardQuery.data ?? null, cardId) : null;
+  const pinsFor = usePins(
+    (boardQuery.data?.boards ?? []).flatMap((board) =>
+      board.cards.flatMap((item) => item.worker_ids),
+    ),
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -97,6 +104,7 @@ export function CardDrawer({
         boards={boardQuery.data?.boards ?? []}
         types={boardQuery.data?.card_types ?? DEFAULT_TYPES}
         tags={boardQuery.data?.card_tags ?? []}
+        people={pinsFor(card.worker_ids)}
         guardRef={closeGuard}
         closeButton={closeButton}
         alerts={
@@ -169,15 +177,18 @@ export function CardDrawer({
 function BigNote({
   paper,
   tags = [],
+  people = [],
   children,
 }: {
   paper: Paper;
   tags?: CardTag[];
+  people?: Person[];
   children: ReactNode;
 }) {
   return (
     <div className={`big-note turn paper paper-${paper}`}>
       <TagTabs tags={tags} />
+      <Pins people={people} />
       {children}
     </div>
   );
@@ -221,6 +232,7 @@ function CardNote({
   boards,
   types,
   tags,
+  people,
   guardRef,
   closeButton,
   alerts,
@@ -232,6 +244,7 @@ function CardNote({
   boards: Board[];
   types: CardTypeInfo[];
   tags: CardTag[];
+  people: Person[];
   guardRef: RefObject<CloseGuard | null>;
   closeButton: ReactNode;
   alerts: ReactNode;
@@ -501,7 +514,7 @@ function CardNote({
 
   if (side === "front") {
     return (
-      <BigNote key="front" paper={type.paper} tags={cardTags}>
+      <BigNote key="front" paper={type.paper} tags={cardTags} people={people}>
         <div className="flex justify-end">{closeButton}</div>
         {notices}
         <form
@@ -576,7 +589,7 @@ function CardNote({
   }
 
   return (
-    <BigNote key="back" paper={type.paper} tags={cardTags}>
+    <BigNote key="back" paper={type.paper} tags={cardTags} people={people}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" ref={turnButton} className="link" onClick={() => turn("front")}>
           Turn back
@@ -593,6 +606,10 @@ function CardNote({
                 ? `In "${boardName}" since today`
                 : `In "${boardName}" for ${days} ${days === 1 ? "day" : "days"}`}
           </p>
+        ) : null}
+
+        {people.length > 0 ? (
+          <p className="text-sm font-bold">Worked on by {namesOf(people)}.</p>
         ) : null}
 
         <fieldset>

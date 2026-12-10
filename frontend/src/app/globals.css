@@ -750,6 +750,61 @@
     max-height: none;
   }
 
+  /* Magnets with initials, at the top right of a note, clear of the tape. */
+  .pins {
+    position: absolute;
+    top: -10px;
+    right: -8px;
+    z-index: 2;
+    display: flex;
+    flex-direction: row-reverse;
+    pointer-events: none;
+  }
+  .pin {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    margin-left: -3px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 35% 28%, rgb(255 255 255 / 0.5), transparent 42%), var(--magnet);
+    box-shadow:
+      0 3px 5px rgb(0 0 0 / 0.4),
+      inset 0 -2px 3px rgb(0 0 0 / 0.3);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: auto;
+  }
+  .pin-0 {
+    --magnet: #c62828;
+  }
+  .pin-1 {
+    --magnet: #1d232a;
+  }
+  .pin-2 {
+    --magnet: #1565c0;
+  }
+  .pin-3 {
+    --magnet: #2e7d32;
+  }
+  .pin-4 {
+    --magnet: #6a1b9a;
+  }
+  .pin-more {
+    --magnet: #4a545e;
+  }
+  .big-note > .pins {
+    top: -12px;
+    right: -10px;
+  }
+  .big-note > .pins > .pin {
+    width: 36px;
+    height: 36px;
+    font-size: 13px;
+  }
+
   /* A tag to filter by, standing on the ledge. */
   .tag-tool {
     display: flex;

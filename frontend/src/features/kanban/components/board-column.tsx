@@ -11,6 +11,7 @@ import { boardMovePlacement, type MovePlacement } from "../move-logic";
 import { matchesFilter, tagsOf, type CardTag, type NoteFilter } from "../card-tags";
 import { DEFAULT_TYPE_KEY, findType, type CardTypeInfo } from "../card-types";
 import { useCreateCard, useDeleteBoard, useRenameBoard, useSetBoardDone } from "../queries";
+import type { Person } from "../people";
 import type { Board } from "../schema";
 import { NameForm } from "./name-form";
 import { NewNote } from "./new-note";
@@ -35,6 +36,7 @@ export function BoardColumn({
   filter,
   types,
   tags,
+  pinsFor,
   landing,
   dragging,
   reducedMotion,
@@ -48,6 +50,7 @@ export function BoardColumn({
   filter: NoteFilter | null;
   types: CardTypeInfo[];
   tags: CardTag[];
+  pinsFor: (ids: string[]) => Person[];
   landing: MovePlacement | null;
   dragging: boolean;
   reducedMotion: boolean;
@@ -231,6 +234,7 @@ export function BoardColumn({
                     card={card}
                     type={findType(types, card.card_type)}
                     tags={tagsOf(tags, card.tag_ids)}
+                    people={pinsFor(card.worker_ids)}
                     landing={
                       landing === null
                         ? null

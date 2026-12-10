@@ -73,8 +73,14 @@ export const cardSchema = z
     card_type: cardTypeSchema,
     tag_ids: z.array(z.string()).default([]),
     events: z.array(columnEventSchema).nullish(),
+    workers: z.array(z.object({ performed_by: z.string().nullable() })).nullish(),
   })
-  .transform(({ events, ...card }) => ({ ...card, entered_at: enteredAt(events ?? []) }));
+  .transform(({ events, workers, ...card }) => ({
+    ...card,
+    entered_at: enteredAt(events ?? []),
+    // Everyone who made, edited or moved the card, each once.
+    worker_ids: [...new Set((workers ?? []).flatMap((row) => row.performed_by ?? []))],
+  }));
 
 function byPositionThenId(
   a: { position: number; id: string },
@@ -139,3 +145,7 @@ export type Board = z.infer<typeof boardSchema>;
 export type Card = z.infer<typeof cardSchema>;
 export type KanbanDetail = z.infer<typeof kanbanDetailSchema>;
 export type CardEvent = z.infer<typeof cardEventSchema>;
+
+export const profileListSchema = z.array(
+  z.object({ id: z.string(), first_name: z.string(), last_name: z.string() }),
+);
