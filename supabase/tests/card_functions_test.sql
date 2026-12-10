@@ -332,7 +332,7 @@ SELECT results_eq(
   $$VALUES (
     'created'::text,
     '11111111-1111-4111-8111-111111111111'::uuid,
-    '{"card_name":"Created Last","board_id":"bbbbbbbb-0000-4000-8000-000000000007","board_name":"Create Board","card_type":"task"}'::jsonb
+    '{"card_name":"Created Last","board_id":"bbbbbbbb-0000-4000-8000-000000000007","board_name":"Create Board","card_type":"task","card_type_name":"Task"}'::jsonb
   )$$,
   'C-3: the created event has the contract type, detail, and performer'
 );
@@ -1098,7 +1098,7 @@ SELECT ok(
     FROM public.events
     WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'Typed Card')
       AND event_type = 'edited'
-      AND event_detail = '{"changes":{"card_type":{"from":"bug","to":"story"}}}'::jsonb
+      AND event_detail = '{"changes":{"card_type":{"from":"bug","to":"story","from_name":"Bug","to_name":"Story"}}}'::jsonb
   ),
   'A4: a change of type alone writes one edited event with from and to'
 );
