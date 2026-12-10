@@ -8,9 +8,9 @@ import { CheckIcon, GripIcon, MoreIcon } from "@/components/icons";
 import { KanbanApiError } from "../api";
 import { useRequiredKanbanMoves } from "../move-controller";
 import { boardMovePlacement, type MovePlacement } from "../move-logic";
-import { TYPE_LABEL } from "../note-facts";
+import { DEFAULT_TYPE_KEY, findType, type CardTypeInfo } from "../card-types";
 import { useCreateCard, useDeleteBoard, useRenameBoard, useSetBoardDone } from "../queries";
-import type { Board, CardType } from "../schema";
+import type { Board } from "../schema";
 import { NameForm } from "./name-form";
 import { NewNote } from "./new-note";
 import { StickyNote, type Erasing } from "./note";
@@ -32,6 +32,7 @@ export function BoardColumn({
   boards,
   index,
   filter,
+  types,
   landing,
   dragging,
   reducedMotion,
@@ -42,7 +43,8 @@ export function BoardColumn({
   board: Board;
   boards: Board[];
   index: number;
-  filter: CardType | null;
+  filter: string | null;
+  types: CardTypeInfo[];
   landing: MovePlacement | null;
   dragging: boolean;
   reducedMotion: boolean;
@@ -210,7 +212,7 @@ export function BoardColumn({
             </div>
           ) : cards.length === 0 && filter ? (
             <p className="w-full text-center text-sm text-muted">
-              No {TYPE_LABEL[filter].toLowerCase()} notes here.
+              No {findType(types, filter).name.toLowerCase()} notes here.
             </p>
           ) : (
             <SortableContext items={cards.map((card) => card.id)} strategy={rectSortingStrategy}>
@@ -219,6 +221,7 @@ export function BoardColumn({
                   <StickyNote
                     key={card.id}
                     card={card}
+                    type={findType(types, card.card_type)}
                     landing={
                       landing === null
                         ? null
@@ -239,6 +242,7 @@ export function BoardColumn({
           )}
           <NewNote
             boardId={board.id}
+            paper={findType(types, DEFAULT_TYPE_KEY).paper}
             onCreate={async (name) => {
               await createCard.mutateAsync({ boardId: board.id, name });
               onAdded();

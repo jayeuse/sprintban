@@ -4,13 +4,13 @@ import { z } from "zod";
 import { notifySessionEnded } from "@/lib/session";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
+import type { Paper } from "./card-types";
 import {
   cardEventListSchema,
   insertedRowSchema,
   kanbanDetailSchema,
   kanbanListSchema,
   type CardEvent,
-  type CardType,
   type Kanban,
   type KanbanDetail,
 } from "./schema";
@@ -88,9 +88,10 @@ export async function listKanbans(): Promise<Kanban[]> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
     .select(
-      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, card_type, position))",
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, card_type, position)), card_types(type_key, paper)",
     )
     .eq("is_deleted", false)
+    .eq("card_types.is_deleted", false)
     .eq("boards.is_deleted", false)
     .eq("boards.cards.is_deleted", false)
     .order("created_at", { ascending: true })
@@ -136,10 +137,11 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
     .select(
-      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, events(event_type, event_detail, created_at)))",
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version, card_type, events(event_type, event_detail, created_at))), card_types(type_key, type_name, paper)",
     )
     .eq("id", id)
     .eq("is_deleted", false)
+    .eq("card_types.is_deleted", false)
     .eq("boards.is_deleted", false)
     .eq("boards.cards.is_deleted", false)
     // Only these can date a card's arrival in its column.
@@ -148,6 +150,7 @@ export async function getKanban(id: string): Promise<KanbanDetail | null> {
     .order("id", { referencedTable: "boards", ascending: true })
     .order("position", { referencedTable: "boards.cards", ascending: true })
     .order("id", { referencedTable: "boards.cards", ascending: true })
+    .order("position", { referencedTable: "card_types", ascending: true })
     .maybeSingle();
 
   return unwrap(result, kanbanDetailSchema.nullable());
@@ -209,7 +212,7 @@ export async function updateCard({
   name: string;
   description: string;
   /** Left out when unchanged: the database then keeps the type. */
-  cardType?: CardType;
+  cardType?: string;
 }): Promise<number> {
   const result = await createBrowserSupabaseClient().rpc("update_card", {
     p_card_id: id,
@@ -267,4 +270,39 @@ export async function listCardEvents(cardId: string): Promise<CardEvent[]> {
     .order("id", { ascending: true });
 
   return unwrap(result, cardEventListSchema);
+}
+
+export async function createCardType(kanbanId: string, name: string, paper: Paper): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("create_card_type", {
+    p_kanban_id: kanbanId,
+    p_type_name: name,
+    p_paper: paper,
+  });
+
+  unwrap(result, z.string());
+}
+
+export async function updateCardType(
+  kanbanId: string,
+  key: string,
+  name: string,
+  paper: Paper,
+): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("update_card_type", {
+    p_kanban_id: kanbanId,
+    p_type_key: key,
+    p_type_name: name,
+    p_paper: paper,
+  });
+
+  unwrap(result, z.unknown());
+}
+
+export async function deleteCardType(kanbanId: string, key: string): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("delete_card_type", {
+    p_kanban_id: kanbanId,
+    p_type_key: key,
+  });
+
+  unwrap(result, z.unknown());
 }

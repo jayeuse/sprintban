@@ -15,6 +15,12 @@
   --note-pink: #ff9ec0;
   --note-blue: #9ddcff;
   --note-green: #c4ea6b;
+  --note-orange: #ffbd6b;
+  --note-purple: #d3b8ff;
+  --note-mint: #9ff0cf;
+  --note-coral: #ffa08f;
+  --note-white: #fffdf4;
+  --note-kraft: #d9bd93;
   --felt: #3a4450;
   --wall: #d8dde1;
 
@@ -213,17 +219,35 @@
   }
 
   /* Paper */
-  .paper-task {
+  .paper-yellow {
     --paper: var(--note-yellow);
   }
-  .paper-bug {
+  .paper-pink {
     --paper: var(--note-pink);
   }
-  .paper-story {
+  .paper-blue {
     --paper: var(--note-blue);
   }
-  .paper-chore {
+  .paper-green {
     --paper: var(--note-green);
+  }
+  .paper-orange {
+    --paper: var(--note-orange);
+  }
+  .paper-purple {
+    --paper: var(--note-purple);
+  }
+  .paper-mint {
+    --paper: var(--note-mint);
+  }
+  .paper-coral {
+    --paper: var(--note-coral);
+  }
+  .paper-white {
+    --paper: var(--note-white);
+  }
+  .paper-kraft {
+    --paper: var(--note-kraft);
   }
 
   .paper {
@@ -547,10 +571,10 @@
   .pad {
     min-height: 44px;
     padding: 0 18px;
-    background: var(--note-yellow);
+    background: var(--paper, var(--note-yellow));
     box-shadow:
-      0 3px 0 #e8c936,
-      0 5px 0 #d4b42b,
+      0 3px 0 color-mix(in srgb, var(--paper, var(--note-yellow)), #000 10%),
+      0 5px 0 color-mix(in srgb, var(--paper, var(--note-yellow)), #000 18%),
       0 8px 8px rgb(0 0 0 / 0.3);
     font-family: var(--font-marker);
     font-weight: 700;
@@ -599,17 +623,125 @@
     outline: 2.5px solid var(--ink);
   }
 
-  .cap-task {
+  .cap-yellow {
     --cap: #d99a00;
   }
-  .cap-bug {
+  .cap-pink {
     --cap: #d6407a;
   }
-  .cap-story {
+  .cap-blue {
     --cap: #1c7fd1;
   }
-  .cap-chore {
+  .cap-green {
     --cap: #5b9a1f;
+  }
+  .cap-orange {
+    --cap: #d96a00;
+  }
+  .cap-purple {
+    --cap: #7a4fd0;
+  }
+  .cap-mint {
+    --cap: #138a66;
+  }
+  .cap-coral {
+    --cap: #d4432f;
+  }
+  .cap-white {
+    --cap: #cfd6dc;
+  }
+  .cap-kraft {
+    --cap: #8a6a3f;
+  }
+
+  /* Markers stay on one row; many of them slide along the ledge. */
+  .markers {
+    display: flex;
+    min-width: 0;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 8px 3px 5px;
+    scrollbar-width: thin;
+  }
+  .markers > * {
+    flex: none;
+  }
+
+  /* The label editor: small pads of paper standing on the ledge. */
+  .pads-editor {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+  }
+  .pads {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .label-pad {
+    display: grid;
+    min-width: 76px;
+    max-width: 168px;
+    min-height: 48px;
+    place-items: center;
+    padding: 6px 10px;
+    font-family: var(--font-marker);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: translate 150ms ease-out;
+  }
+  .label-pad[aria-pressed="true"] {
+    translate: 0 -4px;
+    outline: 2.5px solid var(--ink);
+  }
+  .label-pad-writing {
+    width: 150px;
+    cursor: text;
+  }
+  .add-pad {
+    border: 2px dashed var(--ink-soft);
+  }
+  .pad-tray {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+  }
+  .pad-name {
+    width: 15rem;
+    max-width: 100%;
+  }
+  .colour-dot {
+    display: grid;
+    width: 32px;
+    height: 44px;
+    place-items: center;
+    cursor: pointer;
+    background: none;
+    box-shadow: none;
+  }
+  .colour-dot > span[aria-hidden] {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: 0 2px 3px rgb(0 0 0 / 0.35);
+  }
+  .colour-dot:has(input:checked) > span[aria-hidden] {
+    outline: 2.5px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .colour-dot:has(input:focus-visible) > span[aria-hidden] {
+    outline: 3px solid var(--marker-blue);
+    outline-offset: 2px;
   }
 
   .eraser {

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { PlusIcon } from "@/components/icons";
 
+import type { Paper } from "../card-types";
 import { NameForm } from "./name-form";
 
 export function newCardButtonId(boardId: string) {
@@ -15,9 +16,12 @@ export function newCardInputId(boardId: string) {
 /** The plus under a column. It opens a blank note; write on it to make a card. */
 export function NewNote({
   boardId,
+  paper,
   onCreate,
 }: {
   boardId: string;
+  /** The paper of Task, which every new card is. */
+  paper: Paper;
   onCreate: (name: string) => Promise<void>;
 }) {
   const [writing, setWriting] = useState(false);
@@ -27,7 +31,7 @@ export function NewNote({
     <div className="new-note-row">
       {writing ? (
         <div className="note">
-          <div className="paper paper-task writing-note">
+          <div className={`paper paper-${paper} writing-note`}>
             <NameForm
               label="New card name"
               submitLabel="Add card"

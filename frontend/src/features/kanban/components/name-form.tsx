@@ -24,6 +24,9 @@ export function NameForm({
   multiline = false,
   inputId,
   className = "",
+  maxLength,
+  stayOpen = false,
+  describeError,
   onSave,
   onDismiss,
 }: {
@@ -36,6 +39,10 @@ export function NameForm({
   multiline?: boolean;
   inputId?: string;
   className?: string;
+  maxLength?: number;
+  /** Leaving the line saves but keeps it open, when other controls sit beside it. */
+  stayOpen?: boolean;
+  describeError?: (error: unknown) => string;
   onSave: (name: string) => Promise<void>;
   /** Without it the line stays open, as on an empty page. */
   onDismiss?: () => void;
@@ -65,8 +72,8 @@ export function NameForm({
       await onSave(parsed.data);
       if (resetOnSave) setValue("");
       return true;
-    } catch {
-      setFailure("Could not save the name. Try again.");
+    } catch (error) {
+      setFailure(describeError?.(error) ?? "Could not save the name. Try again.");
       return false;
     } finally {
       inFlight.current = false;
@@ -84,10 +91,11 @@ export function NameForm({
     // Looking at another window is not leaving the line.
     if (document.activeElement === event.target) return;
     if (value.trim() === "" || value === initialValue) {
-      onDismiss();
+      if (stayOpen) setValue(initialValue);
+      else onDismiss();
       return;
     }
-    void save().then((saved) => saved && onDismiss());
+    void save().then((saved) => saved && !stayOpen && onDismiss());
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -108,6 +116,7 @@ export function NameForm({
     name: "name",
     value,
     placeholder,
+    maxLength,
     autoFocus: Boolean(onDismiss),
     "aria-invalid": fieldError ? true : undefined,
     "aria-describedby": fieldError ? errorId : undefined,

@@ -1,6 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 
-import { daysSince, noteDescription, noteTilt, TYPE_LABEL } from "../note-facts";
+import type { CardTypeInfo } from "../card-types";
+import { daysSince, noteDescription, noteTilt } from "../note-facts";
 import type { Card } from "../schema";
 
 export function cardElementId(cardId: string) {
@@ -31,7 +32,15 @@ export function Tally({ days }: { days: number | null }) {
   );
 }
 
-export function NoteFace({ card, days }: { card: Card; days: number | null }) {
+export function NoteFace({
+  card,
+  typeName,
+  days,
+}: {
+  card: Card;
+  typeName: string;
+  days: number | null;
+}) {
   return (
     <>
       <span data-card-title className="note-title">
@@ -39,7 +48,7 @@ export function NoteFace({ card, days }: { card: Card; days: number | null }) {
       </span>
       <span className="note-foot" aria-hidden="true">
         <Tally days={days} />
-        <span>{TYPE_LABEL[card.card_type]}</span>
+        <span className="truncate">{typeName}</span>
       </span>
     </>
   );
@@ -50,6 +59,7 @@ export type Erasing = { pending: boolean; onConfirm: () => void; onCancel: () =>
 
 export function StickyNote({
   card,
+  type,
   landing,
   pending,
   reducedMotion,
@@ -57,6 +67,7 @@ export function StickyNote({
   erasing = null,
 }: {
   card: Card;
+  type: CardTypeInfo;
   landing: "before" | "after" | null;
   pending: boolean;
   reducedMotion: boolean;
@@ -106,9 +117,9 @@ export function StickyNote({
           aria-label={card.card_name}
           aria-describedby={descriptionId}
           onClick={() => onOpenCard(card.id)}
-          className={`note-face paper paper-${card.card_type}`}
+          className={`note-face paper paper-${type.paper}`}
         >
-          <NoteFace card={card} days={days} />
+          <NoteFace card={card} typeName={type.name} days={days} />
         </button>
         <button
           type="button"
@@ -146,7 +157,7 @@ export function StickyNote({
           </div>
         ) : null}
         <span id={descriptionId} className="sr-only">
-          {noteDescription(card.card_type, days)}
+          {noteDescription(type.name, days)}
         </span>
       </div>
     </li>

@@ -1,12 +1,3 @@
-import type { CardType } from "./schema";
-
-export const TYPE_LABEL: Record<CardType, string> = {
-  task: "Task",
-  bug: "Bug",
-  story: "Story",
-  chore: "Chore",
-};
-
 function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
@@ -25,8 +16,8 @@ export function noteTilt(cardId: string): number {
   return ((hash % 41) - 20) / 10;
 }
 
-export function noteDescription(type: CardType, days: number | null): string {
-  if (days === null) return TYPE_LABEL[type];
-  if (days === 0) return `${TYPE_LABEL[type]}, in this column since today`;
-  return `${TYPE_LABEL[type]}, ${days} ${days === 1 ? "day" : "days"} in this column`;
+export function noteDescription(typeName: string, days: number | null): string {
+  if (days === null) return typeName;
+  if (days === 0) return `${typeName}, in this column since today`;
+  return `${typeName}, ${days} ${days === 1 ? "day" : "days"} in this column`;
 }

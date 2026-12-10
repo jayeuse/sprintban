@@ -17,20 +17,13 @@ import { LocalTime } from "@/components/local-time";
 import { ListSkeleton } from "@/components/skeleton";
 
 import { KanbanApiError } from "../api";
+import { DEFAULT_TYPES, findType, type CardTypeInfo, type Paper } from "../card-types";
 import { describeCardEvent } from "../events";
 import { isSameCardPlacement } from "../move-logic";
 import { useKanbanMovesContext } from "../move-controller";
-import { daysSince, TYPE_LABEL } from "../note-facts";
+import { daysSince } from "../note-facts";
 import { cardHistoryQuery, kanbanDetailQuery, useDeleteCard, useUpdateCard } from "../queries";
-import {
-  CARD_TYPES,
-  descriptionSchema,
-  nameSchema,
-  type Board,
-  type Card,
-  type CardType,
-  type KanbanDetail,
-} from "../schema";
+import { descriptionSchema, nameSchema, type Board, type Card, type KanbanDetail } from "../schema";
 import { Tally } from "./note";
 
 /** Answers whether the note may close. It saves what was written first. */
@@ -95,6 +88,7 @@ export function CardDrawer({
         key={card.id}
         card={card}
         boards={boardQuery.data?.boards ?? []}
+        types={boardQuery.data?.card_types ?? DEFAULT_TYPES}
         guardRef={closeGuard}
         closeButton={closeButton}
         alerts={
@@ -135,7 +129,7 @@ export function CardDrawer({
       );
     }
     content = (
-      <BigNote type="task">
+      <BigNote paper="yellow">
         <div className="flex justify-end">{closeButton}</div>
         {moves?.notice ? (
           <p role="alert" className="alert-strip">
@@ -164,8 +158,8 @@ export function CardDrawer({
   );
 }
 
-function BigNote({ type, children }: { type: CardType; children: ReactNode }) {
-  return <div className={`big-note turn paper paper-${type}`}>{children}</div>;
+function BigNote({ paper, children }: { paper: Paper; children: ReactNode }) {
+  return <div className={`big-note turn paper paper-${paper}`}>{children}</div>;
 }
 
 function CardNotFound() {
@@ -180,7 +174,7 @@ function CardNotFound() {
 type Draft = {
   name: string;
   description: string;
-  type: CardType;
+  type: string;
   /** The server state that the writing started from. Its version goes with the save. */
   base: Card;
   /** Someone else changed the card. Nothing saves until the user chooses. */
@@ -204,6 +198,7 @@ function isDirty({ name, description, type, base }: Draft): boolean {
 function CardNote({
   card,
   boards,
+  types,
   guardRef,
   closeButton,
   alerts,
@@ -213,6 +208,7 @@ function CardNote({
 }: {
   card: Card;
   boards: Board[];
+  types: CardTypeInfo[];
   guardRef: RefObject<CloseGuard | null>;
   closeButton: ReactNode;
   alerts: ReactNode;
@@ -408,6 +404,7 @@ function CardNote({
   const days = daysSince(draft.base.entered_at);
   const boardName = boards.find((board) => board.id === card.board_id)?.board_name;
   const dirty = isDirty(draft);
+  const type = findType(types, draft.type);
 
   const notices = (
     <>
@@ -454,7 +451,7 @@ function CardNote({
 
   if (side === "front") {
     return (
-      <BigNote key="front" type={draft.type}>
+      <BigNote key="front" paper={type.paper}>
         <div className="flex justify-end">{closeButton}</div>
         {notices}
         <form
@@ -515,7 +512,7 @@ function CardNote({
         <footer className="flex items-end justify-between gap-3">
           <div className="flex flex-col gap-1 text-sm font-bold">
             <Tally days={days} />
-            <span>{TYPE_LABEL[draft.type]}</span>
+            <span>{type.name}</span>
           </div>
           <p role="status" className="flex-1 pb-0.5 text-center text-sm text-muted">
             {updateCard.isPending ? "Saving…" : dirty ? "Not saved yet" : saved ? "Saved." : ""}
@@ -529,7 +526,7 @@ function CardNote({
   }
 
   return (
-    <BigNote key="back" type={draft.type}>
+    <BigNote key="back" paper={type.paper}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" ref={turnButton} className="link" onClick={() => turn("front")}>
           Turn back
@@ -551,21 +548,21 @@ function CardNote({
         <fieldset>
           <legend className="mb-2 text-sm font-bold">Paper</legend>
           <div className="flex flex-wrap gap-3">
-            {CARD_TYPES.map((option) => (
-              <label key={option} className={`swatch paper paper-${option}`}>
+            {types.map((option) => (
+              <label key={option.key} className={`swatch paper paper-${option.paper}`}>
                 <input
                   type="radio"
                   name="card_type"
-                  value={option}
-                  checked={draft.type === option}
+                  value={option.key}
+                  checked={type.key === option.key}
                   onChange={() => {
-                    edit((current) => ({ ...current, type: option }));
+                    edit((current) => ({ ...current, type: option.key }));
                     setSaved(false);
                     void save();
                   }}
                   className="sr-only"
                 />
-                {TYPE_LABEL[option]}
+                {option.name}
               </label>
             ))}
           </div>

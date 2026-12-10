@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DEFAULT_TYPE_KEY, DEFAULT_TYPES, PAPERS } from "./card-types";
+
 export const nameSchema = z
   .string()
   .trim()
@@ -8,9 +10,13 @@ export const nameSchema = z
 
 export const descriptionSchema = z.string().max(10000, "Use 10000 characters or fewer.");
 
-export const CARD_TYPES = ["task", "bug", "story", "chore"] as const;
+export const cardTypeSchema = z.string().default(DEFAULT_TYPE_KEY);
 
-export const cardTypeSchema = z.enum(CARD_TYPES);
+const paperSchema = z.enum(PAPERS).catch("yellow");
+
+function toPictureType({ key, paper }: { key: string; paper: (typeof PAPERS)[number] }) {
+  return { type_key: key, paper };
+}
 
 /** Enough of each board to draw its small picture in the list. */
 const boardPictureSchema = z.object({
@@ -18,7 +24,7 @@ const boardPictureSchema = z.object({
   board_name: z.string(),
   is_done_column: z.boolean(),
   cards: z
-    .array(z.object({ id: z.uuid(), card_type: cardTypeSchema.default("task") }))
+    .array(z.object({ id: z.uuid(), card_type: cardTypeSchema }))
     .nullish()
     .transform((cards) => cards ?? []),
 });
@@ -26,6 +32,10 @@ const boardPictureSchema = z.object({
 export const kanbanSchema = z.object({
   id: z.uuid(),
   kanban_name: z.string(),
+  card_types: z
+    .array(z.object({ type_key: z.string(), paper: paperSchema }))
+    .nullish()
+    .transform((types) => (types?.length ? types : DEFAULT_TYPES.map(toPictureType))),
   boards: z
     .array(boardPictureSchema)
     .nullish()
@@ -59,7 +69,7 @@ export const cardSchema = z
     description: z.string(),
     position: z.number().int(),
     version: z.number().int(),
-    card_type: cardTypeSchema.default("task"),
+    card_type: cardTypeSchema,
     events: z.array(columnEventSchema).nullish(),
   })
   .transform(({ events, ...card }) => ({ ...card, entered_at: enteredAt(events ?? []) }));
@@ -84,9 +94,17 @@ export const boardSchema = z.object({
 
 export const kanbanListSchema = z.array(kanbanSchema);
 
+const cardTypeRowSchema = z
+  .object({ type_key: z.string(), type_name: z.string(), paper: paperSchema })
+  .transform(({ type_key, type_name, paper }) => ({ key: type_key, name: type_name, paper }));
+
 export const kanbanDetailSchema = z.object({
   id: z.uuid(),
   kanban_name: z.string(),
+  card_types: z
+    .array(cardTypeRowSchema)
+    .nullish()
+    .transform((types) => (types?.length ? types : DEFAULT_TYPES)),
   boards: z
     .array(boardSchema)
     .nullish()
@@ -109,6 +127,5 @@ export const cardEventListSchema = z.array(cardEventSchema);
 export type Kanban = z.infer<typeof kanbanSchema>;
 export type Board = z.infer<typeof boardSchema>;
 export type Card = z.infer<typeof cardSchema>;
-export type CardType = z.infer<typeof cardTypeSchema>;
 export type KanbanDetail = z.infer<typeof kanbanDetailSchema>;
 export type CardEvent = z.infer<typeof cardEventSchema>;

@@ -65,7 +65,7 @@ test("lists kanbans oldest first in the order the server returns", async () => {
     `/kanbans/${ALPHA.id}`,
   );
   expect(query?.searchParams.get("select")).toBe(
-    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,card_type,position))",
+    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,card_type,position)),card_types(type_key,paper)",
   );
   expect(query?.searchParams.get("boards.is_deleted")).toBe("eq.false");
   expect(query?.searchParams.get("boards.cards.is_deleted")).toBe("eq.false");
@@ -260,5 +260,5 @@ test("each kanban shows a small picture of its board", async () => {
   const tile = findRow("Alpha");
   expect(tile).toHaveTextContent("2 columns, 2 notes");
   expect(within(tile).getByText("To do")).toBeInTheDocument();
-  expect(tile.querySelectorAll(".paper-bug")).toHaveLength(1);
+  expect(tile.querySelectorAll(".paper-pink")).toHaveLength(1);
 });
