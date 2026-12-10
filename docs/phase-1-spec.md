@@ -29,7 +29,7 @@ All ids are UUIDv7. All tables except `events` have `created_at`, `updated_at`, 
 | `profiles` | `id` (= `auth.users.id`), `first_name`, `middle_name`, `last_name`, `performed_by` |
 | `kanban` | `id`, `kanban_name` (1 to 200), `performed_by` |
 | `boards` | `id`, `kanban_id`, `board_name` (1 to 200), `position`, `is_done_column`, `performed_by` |
-| `cards` | `id`, `board_id`, `card_name` (1 to 200), `description`, `position`, `version`, `performed_by` |
+| `cards` | `id`, `board_id`, `card_name` (1 to 200), `description`, `card_type`, `position`, `version`, `performed_by` |
 | `events` | `id`, `card_id`, `performed_by`, `event_type`, `event_detail` (jsonb), `created_at` |
 
 A database trigger creates the profile when a user is created. Names start empty.
@@ -83,8 +83,8 @@ Added at slice 3. The database and frontend work use these names.
 
 | Function | Returns | Rule |
 |---|---|---|
-| `create_card(p_board_id uuid, p_card_name text, p_description text default '')` | card id | The new card goes last |
-| `update_card(p_card_id uuid, p_version integer, p_card_name text, p_description text)` | new version | |
+| `create_card(p_board_id uuid, p_card_name text, p_description text default '', p_card_type text default 'task')` | card id | The new card goes last |
+| `update_card(p_card_id uuid, p_version integer, p_card_name text, p_description text, p_card_type text default null)` | new version | A null `p_card_type` keeps the type |
 | `move_card(p_card_id uuid, p_version integer, p_board_id uuid, p_after_id uuid default null)` | new version | The target board is in the card's Kanban. `p_after_id` is a card on the target board; null means first |
 | `delete_card(p_card_id uuid)` | nothing | Soft delete |
 
@@ -92,12 +92,13 @@ Added at slice 3. The database and frontend work use these names.
 - An edit or move that changes nothing keeps the `version` and writes no `events` row.
 - A new card has `version` 1. An edit or a move adds 1.
 - A `description` has at most 10000 characters.
+- A `card_type` is `task`, `bug`, `story`, or `chore`. A new card is a `task` by default.
 - `events.performed_by` has no foreign key, so history stays when a user is deleted.
 
 | `event_type` | `event_detail` |
 |---|---|
-| `created` | `card_name`, `board_id`, `board_name` |
-| `edited` | `changes`: for each changed field (`card_name`, `description`), `from` and `to` |
+| `created` | `card_name`, `board_id`, `board_name`, `card_type` |
+| `edited` | `changes`: for each changed field (`card_name`, `description`, `card_type`), `from` and `to` |
 | `moved` | `from_board_id`, `from_board_name`, `to_board_id`, `to_board_name` |
 
 ### Error codes
