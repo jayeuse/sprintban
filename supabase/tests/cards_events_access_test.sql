@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(23);
+SELECT plan(25);
 
 -- Transaction-scoped helpers so role switches never block pgTAP writes to __tresults__.
 CREATE FUNCTION pg_temp.run_as(target_role text, user_id uuid, query text)
@@ -150,13 +150,27 @@ SELECT throws_ok(
 );
 
 SELECT ok(
-  NOT has_function_privilege('anon', 'public.create_card(uuid, text, text)', 'execute'),
+  NOT has_function_privilege('anon', 'public.create_card(uuid, text, text, text)', 'execute'),
   'C-1: anon has no execute privilege on create_card'
 );
 
 SELECT ok(
-  NOT has_function_privilege('anon', 'public.update_card(uuid, integer, text, text)', 'execute'),
+  NOT has_function_privilege('anon', 'public.update_card(uuid, integer, text, text, text)', 'execute'),
   'C-1: anon has no execute privilege on update_card'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM pg_catalog.pg_proc
+   WHERE pronamespace = 'public'::regnamespace AND proname = 'create_card'),
+  1,
+  'A3: create_card has no overload'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM pg_catalog.pg_proc
+   WHERE pronamespace = 'public'::regnamespace AND proname = 'update_card'),
+  1,
+  'A3: update_card has no overload'
 );
 
 SELECT ok(

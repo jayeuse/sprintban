@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(81);
+SELECT plan(101);
 
 -- Transaction-scoped helpers so role switches never block pgTAP writes to __tresults__.
 CREATE FUNCTION pg_temp.run_as(target_role text, user_id uuid, query text)
@@ -332,7 +332,7 @@ SELECT results_eq(
   $$VALUES (
     'created'::text,
     '11111111-1111-4111-8111-111111111111'::uuid,
-    '{"card_name":"Created Last","board_id":"bbbbbbbb-0000-4000-8000-000000000007","board_name":"Create Board"}'::jsonb
+    '{"card_name":"Created Last","board_id":"bbbbbbbb-0000-4000-8000-000000000007","board_name":"Create Board","card_type":"task"}'::jsonb
   )$$,
   'C-3: the created event has the contract type, detail, and performer'
 );
@@ -998,6 +998,199 @@ SELECT results_eq(
     WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'User Card Edited')$$,
   $$VALUES (2, 2)$$,
   'C-10: deleting the user keeps both events and their performed_by'
+);
+
+-- Card types.
+INSERT INTO public.boards (id, kanban_id, board_name)
+VALUES ('bbbbbbbb-0000-4000-8000-000000000010', 'aaaaaaaa-0000-4000-8000-000000000001', 'Type Board');
+
+SELECT col_not_null('public', 'cards', 'card_type', 'A1: card_type is not null');
+
+SELECT col_default_is('public', 'cards', 'card_type', 'task'::text, 'A1: card_type defaults to task');
+
+SELECT is(
+  (SELECT card_type FROM public.cards WHERE id = 'cccccccc-0000-4000-8000-000000000002'::uuid),
+  'task',
+  'A1: a row written without a type is a task'
+);
+
+SELECT lives_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$SELECT public.create_card('bbbbbbbb-0000-4000-8000-000000000010'::uuid, 'Typed Card', '', 'bug')$$
+  )$q$,
+  'A2: create_card accepts a card type'
+);
+
+SELECT is(
+  (SELECT card_type FROM public.cards WHERE card_name = 'Typed Card'),
+  'bug',
+  'A2: create_card stores the card type'
+);
+
+SELECT is(
+  (
+    SELECT event_detail->>'card_type'
+    FROM public.events
+    WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'Typed Card')
+      AND event_type = 'created'
+  ),
+  'bug',
+  'A5: the created event holds the card type'
+);
+
+SELECT lives_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$SELECT public.create_card(p_board_id => 'bbbbbbbb-0000-4000-8000-000000000010'::uuid, p_card_name => 'Untyped Card')$$
+  )$q$,
+  'A2: the call without a type still works'
+);
+
+SELECT results_eq(
+  $$SELECT c.card_type, e.event_detail->>'card_type'
+    FROM public.cards c
+    JOIN public.events e ON e.card_id = c.id
+    WHERE c.card_name = 'Untyped Card'$$,
+  $$VALUES ('task'::text, 'task'::text)$$,
+  'A2, A5: a card created without a type is a task, also in its event'
+);
+
+SELECT is(
+  pg_temp.text_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $expr$public.update_card(p_card_id => (SELECT id FROM public.cards WHERE card_name = 'Typed Card'), p_version => 1, p_card_name => 'Typed Card', p_description => 'edited')$expr$
+  )::integer,
+  2,
+  'A3: update_card without a type still works'
+);
+
+SELECT ok(
+  (SELECT card_type = 'bug' FROM public.cards WHERE card_name = 'Typed Card')
+  AND (
+    SELECT count(*) = 1
+    FROM public.events
+    WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'Typed Card')
+      AND event_detail = '{"changes":{"description":{"from":"","to":"edited"}}}'::jsonb
+  ),
+  'A3: an update without a type keeps the type and records no type change'
+);
+
+SELECT is(
+  pg_temp.text_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $expr$public.update_card((SELECT id FROM public.cards WHERE card_name = 'Typed Card'), 2, 'Typed Card', 'edited', 'story')$expr$
+  )::integer,
+  3,
+  'A4: a change of type alone bumps the version'
+);
+
+SELECT ok(
+  (SELECT card_type = 'story' AND version = 3
+   FROM public.cards
+   WHERE card_name = 'Typed Card')
+  AND (
+    SELECT count(*) = 1
+    FROM public.events
+    WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'Typed Card')
+      AND event_type = 'edited'
+      AND event_detail = '{"changes":{"card_type":{"from":"bug","to":"story"}}}'::jsonb
+  ),
+  'A4: a change of type alone writes one edited event with from and to'
+);
+
+SELECT is(
+  pg_temp.text_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $expr$public.update_card((SELECT id FROM public.cards WHERE card_name = 'Typed Card'), 3, 'Typed Card', 'edited', 'story')$expr$
+  )::integer,
+  3,
+  'A4: the same type is a no-op'
+);
+
+SELECT is(
+  pg_temp.text_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $expr$public.update_card((SELECT id FROM public.cards WHERE card_name = 'Typed Card'), 3, 'Typed Card', 'edited', NULL)$expr$
+  )::integer,
+  3,
+  'A3: a null type keeps the current type'
+);
+
+SELECT is(
+  pg_temp.text_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $expr$public.update_card((SELECT id FROM public.cards WHERE card_name = 'Typed Card'), 3, 'Typed Card', 'edited', 'chore')$expr$
+  )::integer,
+  4,
+  'A4: a card can become a chore'
+);
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM public.events
+    WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'Typed Card')
+  ),
+  4,
+  'A4: no-op type edits write no event'
+);
+
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$SELECT public.create_card('bbbbbbbb-0000-4000-8000-000000000010'::uuid, 'Bad Type', '', 'epic')$$
+  )$q$,
+  '23514',
+  NULL,
+  'A6: create_card refuses an unknown type'
+);
+
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$SELECT public.create_card('bbbbbbbb-0000-4000-8000-000000000010'::uuid, 'Bad Type', '', NULL)$$
+  )$q$,
+  '23502',
+  NULL,
+  'A6: create_card refuses a null type'
+);
+
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$SELECT public.update_card((SELECT id FROM public.cards WHERE card_name = 'Typed Card'), 4, 'Changed Name', 'edited', 'epic')$$
+  )$q$,
+  '23514',
+  NULL,
+  'A6: update_card refuses an unknown type'
+);
+
+SELECT ok(
+  (SELECT card_type = 'chore' AND version = 4
+   FROM public.cards
+   WHERE card_name = 'Typed Card')
+  AND (
+    SELECT count(*) = 4
+    FROM public.events
+    WHERE card_id = (SELECT id FROM public.cards WHERE card_name = 'Typed Card')
+  )
+  AND (
+    SELECT count(*) = 0
+    FROM public.cards
+    WHERE card_name IN ('Bad Type', 'Changed Name')
+  ),
+  'A6: refused types change neither cards nor events'
 );
 
 SELECT * FROM finish();
