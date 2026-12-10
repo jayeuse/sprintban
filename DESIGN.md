@@ -211,7 +211,7 @@ Paper has square corners. The frame has round corners (14px) and the surface a s
 ### Sticky note (signature)
 - **Face:** the title, then the checklist boxes, then the tally marks and the key. A strip of clear tape at the top.
 - **Tally marks:** one stroke for each day in the current column, in groups of five. They have a text alternative that gives the number.
-- **Magnet:** the owner's initials, at the top right.
+- **Magnets:** the initials of the people who worked on the card, at the top right, at most three and then a count. A card has no magnets until a second person has worked in the Kanban. Each person writes their name once on the wall ("Write your name").
 - **Tags:** index tabs on the left edge, one above the other, with the name in white on a marker colour: red, orange, green, teal, blue, violet, pink or black. Each Kanban names its own, at most 8 tags with 12 characters each, and none exist until someone makes one. A card holds at most 3. The note grows to hold its tabs. The open note shows the same tabs, and its back puts them on and takes them off.
 - **Blocked:** the note turns about 14 degrees, with the reason in red marker below it.
 - **Hover:** grows by 4%. **Drag:** grows by 9% and casts the lifted shadow. **Focus:** a visible blue ring.

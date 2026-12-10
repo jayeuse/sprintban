@@ -22,6 +22,7 @@ function card(id: string, name: string, version = 1): Card {
     version,
     card_type: "task",
     tag_ids: [],
+    worker_ids: [],
     entered_at: null,
   };
 }

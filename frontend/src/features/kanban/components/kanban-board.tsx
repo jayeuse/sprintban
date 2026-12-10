@@ -46,14 +46,15 @@ import {
   type MovePlacement,
 } from "../move-logic";
 import { daysSince } from "../note-facts";
-import { kanbanDetailQuery, useCreateBoard, useDeleteCard } from "../queries";
+import type { Person } from "../people";
+import { kanbanDetailQuery, useCreateBoard, useDeleteCard, usePins } from "../queries";
 import type { Card, KanbanDetail } from "../schema";
 import { BoardColumn } from "./board-column";
 import { CardDrawer } from "./card-drawer";
 import { KanbanNotFound } from "./kanban-not-found";
 import { NameForm } from "./name-form";
 import { newCardButtonId, newCardInputId } from "./new-note";
-import { cardElementId, NoteFace, TagTabs } from "./note";
+import { cardElementId, NoteFace, Pins, TagTabs } from "./note";
 import { ERASER_ID, ToolLedge } from "./tool-ledge";
 
 type DragState = DragName & { id: string };
@@ -256,6 +257,9 @@ function BoardColumns({
   const [erasing, setErasing] = useState<Card | null>(null);
   const [eraseFailure, setEraseFailure] = useState<string | null>(null);
   const deleteCard = useDeleteCard();
+  const pinsFor = usePins(
+    kanban.boards.flatMap((board) => board.cards.flatMap((card) => card.worker_ids)),
+  );
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -438,6 +442,7 @@ function BoardColumns({
                 filter={filter}
                 types={types}
                 tags={tags}
+                pinsFor={pinsFor}
                 landing={landing?.boardId === board.id ? landing : null}
                 dragging={dragging}
                 reducedMotion={reducedMotion}
@@ -476,7 +481,13 @@ function BoardColumns({
       />
       <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
         {activeDrag ? (
-          <DragPreview drag={activeDrag} card={draggedCard} types={types} tags={tags} />
+          <DragPreview
+            drag={activeDrag}
+            card={draggedCard}
+            types={types}
+            tags={tags}
+            people={draggedCard ? pinsFor(draggedCard.worker_ids) : []}
+          />
         ) : null}
       </DragOverlay>
     </DndContext>
@@ -488,11 +499,13 @@ function DragPreview({
   card,
   types,
   tags,
+  people,
 }: {
   drag: DragState;
   card: Card | undefined;
   types: CardTypeInfo[];
   tags: CardTag[];
+  people: Person[];
 }) {
   if (drag.kind === "board" || !card) {
     return <div className="sheet font-marker w-56 p-3 text-xl font-bold">{drag.name}</div>;
@@ -505,6 +518,7 @@ function DragPreview({
         <NoteFace card={card} typeName={type.name} days={daysSince(card.entered_at)} />
       </div>
       <TagTabs tags={cardTags} />
+      <Pins people={people} />
     </div>
   );
 }

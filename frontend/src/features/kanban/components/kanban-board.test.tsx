@@ -142,7 +142,7 @@ test("shows the kanban and its boards in the served order", async () => {
   expect(within(await openBoard("Second")).getByText("No cards yet.")).toBeInTheDocument();
 
   expect(query?.searchParams.get("select")).toBe(
-    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,board_id,card_name,description,position,version,card_type,tag_ids,events(event_type,event_detail,created_at))),card_types(type_key,type_name,paper),card_tags(tag_id,tag_name,colour)",
+    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,board_id,card_name,description,position,version,card_type,tag_ids,events(event_type,event_detail,created_at),workers:events(performed_by))),card_types(type_key,type_name,paper),card_tags(tag_id,tag_name,colour)",
   );
   expect(query?.searchParams.get("id")).toBe(`eq.${KANBAN_ID}`);
   expect(query?.searchParams.get("is_deleted")).toBe("eq.false");

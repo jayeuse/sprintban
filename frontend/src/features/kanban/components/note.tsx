@@ -3,6 +3,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import type { CardTag } from "../card-tags";
 import type { CardTypeInfo } from "../card-types";
 import { daysSince, noteDescription, noteTilt } from "../note-facts";
+import { namesOf, PINS_PER_NOTE, type Person } from "../people";
 import type { Card } from "../schema";
 
 export function cardElementId(cardId: string) {
@@ -47,6 +48,26 @@ export function TagTabs({ tags }: { tags: CardTag[] }) {
   );
 }
 
+/** Magnets with initials. The names are also in the note's description. */
+export function Pins({ people }: { people: Person[] }) {
+  if (people.length === 0) return null;
+  const hidden = people.length - PINS_PER_NOTE;
+  return (
+    <span aria-hidden="true" className="pins">
+      {people.slice(0, PINS_PER_NOTE).map((person) => (
+        <span
+          key={person.id}
+          title={person.name || "No name yet"}
+          className={`pin pin-${person.magnet}`}
+        >
+          {person.initials}
+        </span>
+      ))}
+      {hidden > 0 ? <span className="pin pin-more">+{hidden}</span> : null}
+    </span>
+  );
+}
+
 export function NoteFace({
   card,
   typeName,
@@ -76,6 +97,7 @@ export function StickyNote({
   card,
   type,
   tags,
+  people,
   landing,
   pending,
   reducedMotion,
@@ -85,6 +107,7 @@ export function StickyNote({
   card: Card;
   type: CardTypeInfo;
   tags: CardTag[];
+  people: Person[];
   landing: "before" | "after" | null;
   pending: boolean;
   reducedMotion: boolean;
@@ -139,6 +162,7 @@ export function StickyNote({
           <NoteFace card={card} typeName={type.name} days={days} />
         </button>
         <TagTabs tags={tags} />
+        <Pins people={people} />
         <button
           type="button"
           ref={setActivatorNodeRef}
@@ -177,6 +201,7 @@ export function StickyNote({
         <span id={descriptionId} className="sr-only">
           {noteDescription(type.name, days)}
           {tags.length > 0 ? `, tags: ${tags.map((tag) => tag.name).join(", ")}` : ""}
+          {people.length > 0 ? `, worked on by ${namesOf(people)}` : ""}
         </span>
       </div>
     </li>
