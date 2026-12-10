@@ -147,7 +147,8 @@ export function NameForm({
           {failure}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className="link self-start text-sm">
+      {/* Not `disabled`: that drops focus, and the blur would save the line again. */}
+      <button type="submit" aria-disabled={pending} className="link self-start text-sm">
         {submitLabel}
       </button>
     </form>
