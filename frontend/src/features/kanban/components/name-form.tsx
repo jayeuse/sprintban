@@ -1,30 +1,44 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FocusEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 import { nameSchema } from "../schema";
 
+/**
+ * One line of writing. There is no box: the name is written straight on the board or the note.
+ * Enter saves. Leaving the line saves what was written, and Escape puts the pen down.
+ */
 export function NameForm({
   label,
   submitLabel,
   initialValue = "",
+  placeholder,
   resetOnSave = false,
-  cancelLabel,
+  multiline = false,
   inputId,
-  inline = false,
+  className = "",
   onSave,
-  onCancel,
+  onDismiss,
 }: {
   label: string;
   submitLabel: string;
   initialValue?: string;
+  placeholder?: string;
   resetOnSave?: boolean;
-  cancelLabel?: string;
+  /** Lets a long name wrap, as on a sticky note. Enter still saves. */
+  multiline?: boolean;
   inputId?: string;
-  /** Input and button on one line, for the add field under a column. */
-  inline?: boolean;
+  className?: string;
   onSave: (name: string) => Promise<void>;
-  onCancel?: () => void;
+  /** Without it the line stays open, as on an empty page. */
+  onDismiss?: () => void;
 }) {
   const generatedId = useId();
   const id = inputId ?? generatedId;
@@ -33,67 +47,110 @@ export function NameForm({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-
+  async function save(): Promise<boolean> {
+    if (inFlight.current) return false;
     const parsed = nameSchema.safeParse(value);
     if (!parsed.success) {
       setFieldError(parsed.error.issues[0]?.message ?? "Enter a name.");
-      return;
+      return false;
     }
 
     setFieldError(null);
     setFailure(null);
     setPending(true);
+    inFlight.current = true;
     try {
       await onSave(parsed.data);
       if (resetOnSave) setValue("");
+      return true;
     } catch {
       setFailure("Could not save the name. Try again.");
+      return false;
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void save();
+  }
+
+  function handleBlur(event: FocusEvent<HTMLFormElement>) {
+    if (!onDismiss || event.currentTarget.contains(event.relatedTarget)) return;
+    // Looking at another window is not leaving the line.
+    if (document.activeElement === event.target) return;
+    if (value.trim() === "" || value === initialValue) {
+      onDismiss();
+      return;
+    }
+    void save().then((saved) => saved && onDismiss());
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape" && onDismiss) {
+      event.preventDefault();
+      event.stopPropagation();
+      onDismiss();
+    }
+    if (event.key === "Enter" && multiline && event.target instanceof HTMLTextAreaElement) {
+      event.preventDefault();
+      void save();
+    }
+  }
+
+  const field = {
+    id,
+    name: "name",
+    value,
+    placeholder,
+    autoFocus: Boolean(onDismiss),
+    "aria-invalid": fieldError ? true : undefined,
+    "aria-describedby": fieldError ? errorId : undefined,
+  } as const;
+
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex w-full gap-2 ${inline ? "flex-wrap items-center" : "flex-col"}`}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+      className={`flex w-full min-w-0 flex-col gap-1 ${className}`}
     >
-      <label htmlFor={id} className={`text-sm font-bold ${inline ? "w-full" : ""}`}>
+      <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <input
-        id={id}
-        name="name"
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        aria-invalid={fieldError ? true : undefined}
-        aria-describedby={fieldError ? errorId : undefined}
-        className={`field ${inline ? "flex-1" : ""}`}
-      />
+      {multiline ? (
+        <textarea
+          {...field}
+          rows={3}
+          onChange={(event) => setValue(event.target.value.replace(/[\r\n]+/g, " "))}
+          className="writing-field written-note"
+        />
+      ) : (
+        <input
+          {...field}
+          onChange={(event) => setValue(event.target.value)}
+          className="writing-field written-line"
+        />
+      )}
       {fieldError ? (
-        <p id={errorId} role="alert" className="text-sm text-danger">
+        <p id={errorId} role="alert" className="alert-strip">
           {fieldError}
         </p>
       ) : null}
       {failure ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="alert-strip">
           {failure}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={pending} className="btn">
-          {submitLabel}
-        </button>
-        {onCancel ? (
-          <button type="button" onClick={onCancel} className="btn">
-            {cancelLabel ?? "Cancel"}
-          </button>
-        ) : null}
-      </div>
+      {/* Not `disabled`: that drops focus, and the blur would save the line again. */}
+      <button type="submit" aria-disabled={pending} className="link self-start text-sm">
+        {submitLabel}
+      </button>
     </form>
   );
 }

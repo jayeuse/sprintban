@@ -172,6 +172,7 @@ test("adds a card last in its column", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const first = await openBoard("First");
+  await user.click(within(first).getByRole("button", { name: "Add card" }));
   await user.type(within(first).getByLabelText("New card name"), "  Last  ");
   await user.click(within(first).getByRole("button", { name: "Add card" }));
 
@@ -243,6 +244,7 @@ test("adds a board last with only the allowed columns", async () => {
 
   await screen.findByRole("heading", { name: "First" });
   const newBoard = await openBoard("New board");
+  await user.click(within(newBoard).getByRole("button", { name: "New board" }));
   await user.type(within(newBoard).getByLabelText("New board name"), "  Last  ");
   await user.click(within(newBoard).getByRole("button", { name: "Add board" }));
 
@@ -441,6 +443,7 @@ test("a blank board name shows a field error and sends nothing", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const newBoard = await openBoard("New board");
+  await user.click(within(newBoard).getByRole("button", { name: "New board" }));
   await user.click(within(newBoard).getByRole("button", { name: "Add board" }));
 
   expect(within(newBoard).getByText("Enter a name.")).toBeInTheDocument();
@@ -452,6 +455,7 @@ test("a failed refresh keeps the board and the typed text", async () => {
   const { user, client } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const region = await openBoard("First");
+  await user.click(within(region).getByRole("button", { name: "Add card" }));
   await user.type(within(region).getByLabelText("New card name"), "Half typed");
   server.use(
     http.get(`${REST_URL}/kanban`, () => HttpResponse.json({ message: "down" }, { status: 500 })),
@@ -806,6 +810,7 @@ test("a new note stays visible when another type is filtered", async () => {
 
   const first = await openBoard("First");
   await user.click(screen.getByRole("button", { name: "Show only Bug" }));
+  await user.click(within(first).getByRole("button", { name: "Add card" }));
   await user.type(within(first).getByLabelText("New card name"), "Second card{Enter}");
 
   await waitFor(() => expect(cardNames(first)).toEqual(["First card", "Second card"]));
@@ -823,4 +828,46 @@ test("focus goes back to the options button after a board moves from its menu", 
   await user.click(within(first).getByRole("button", { name: 'Move "First" right' }));
 
   expect(screen.getByRole("button", { name: "Options for First" })).toHaveFocus();
+});
+
+test("Enter writes a card and leaves a blank note ready, Escape puts it away", async () => {
+  const posted: unknown[] = [];
+  server.use(
+    detailHandler(() => [FIRST]),
+    http.post(`${REST_URL}/rpc/create_card`, async ({ request }) => {
+      posted.push(await request.json());
+      return HttpResponse.json(FIRST_CARD_ID);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  expect(within(first).queryByLabelText("New card name")).not.toBeInTheDocument();
+  await user.click(within(first).getByRole("button", { name: "Add card" }));
+  await user.type(within(first).getByLabelText("New card name"), "One{Enter}");
+  await waitFor(() => expect(within(first).getByLabelText("New card name")).toHaveValue(""));
+  await user.type(within(first).getByLabelText("New card name"), "Two{Escape}");
+
+  expect(within(first).queryByLabelText("New card name")).not.toBeInTheDocument();
+  expect(posted).toEqual([{ p_board_id: FIRST_ID, p_card_name: "One" }]);
+});
+
+test("leaving the blank note keeps what was written on it", async () => {
+  const posted: unknown[] = [];
+  server.use(
+    detailHandler(() => [FIRST]),
+    http.post(`${REST_URL}/rpc/create_card`, async ({ request }) => {
+      posted.push(await request.json());
+      return HttpResponse.json(FIRST_CARD_ID);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  await user.click(within(first).getByRole("button", { name: "Add card" }));
+  await user.type(within(first).getByLabelText("New card name"), "Kept");
+  await user.click(screen.getByRole("heading", { level: 1 }));
+
+  await waitFor(() => expect(posted).toEqual([{ p_board_id: FIRST_ID, p_card_name: "Kept" }]));
+  expect(within(first).queryByLabelText("New card name")).not.toBeInTheDocument();
 });

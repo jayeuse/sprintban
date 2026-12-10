@@ -81,15 +81,128 @@
     box-shadow: inset 0 0 14px rgb(60 75 90 / 0.18);
   }
 
-  /* A kanban in the list is a small framed board. */
-  .mini-board {
+  /* The list of kanbans is a wall with boards hung on it. */
+  .wall {
+    background:
+      radial-gradient(90% 60% at 20% 0, rgb(255 255 255 / 0.75), transparent 70%), var(--wall);
+  }
+  .wall-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+    gap: 36px 32px;
+  }
+  .kanban-tile {
     display: flex;
-    min-height: 11rem;
     flex-direction: column;
-    padding: 7px;
-    border-radius: 9px;
+  }
+  .mini-board {
+    position: relative;
+    display: flex;
+    height: 17rem;
+    flex-direction: column;
+    padding: 9px;
+    border-radius: 10px;
     background: linear-gradient(135deg, #e9edf0, #9aa3ab 28%, #d6dbe0 50%, #8d969e 76%, #c9cfd4);
-    box-shadow: var(--shadow-frame);
+    box-shadow: 0 22px 28px -18px rgb(0 0 0 / 0.6);
+    transition:
+      translate 180ms ease-out,
+      box-shadow 180ms ease-out;
+  }
+  .mini-board:hover,
+  .mini-board:focus-within {
+    translate: 0 -4px;
+    box-shadow: 0 30px 34px -20px rgb(0 0 0 / 0.6);
+  }
+  .tile-open {
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+  }
+  .tile-tray {
+    display: flex;
+    min-height: 48px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 18px;
+    margin: 0 14px;
+    padding: 0 12px;
+    border-radius: 0 0 8px 8px;
+    background: linear-gradient(#aab2ba, #e3e7ea 28%, #c4cad0 74%, #99a1a9);
+    box-shadow: 0 10px 12px -8px rgb(0 0 0 / 0.45);
+  }
+  .tile-tray > .btn {
+    min-height: 44px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .picture {
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+  .picture-column {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 8px;
+    border-left: 2px solid var(--ink-line);
+  }
+  .picture-column:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .picture-note {
+    position: relative;
+    width: 38px;
+    height: 36px;
+    margin-top: 4px;
+    background: linear-gradient(180deg, rgb(0 0 0 / 0.07), transparent 40%), var(--paper);
+    box-shadow: 0 6px 7px -4px rgb(25 35 50 / 0.55);
+  }
+  /* The same tape as on the real note. */
+  .picture-note::before {
+    position: absolute;
+    top: -3px;
+    left: 11px;
+    width: 16px;
+    height: 7px;
+    background: rgb(205 214 222 / 0.8);
+    content: "";
+  }
+  .picture-note:nth-child(odd) {
+    rotate: -3deg;
+  }
+  .picture-note:nth-child(even) {
+    rotate: 2deg;
+  }
+
+  .new-tile {
+    display: flex;
+    min-height: 17rem;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    border: 2.5px dashed #8d969e;
+    border-radius: 10px;
+  }
+  .new-tile-button {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-family: var(--font-marker);
+    font-size: 22px;
+    font-weight: 700;
+    cursor: pointer;
   }
 
   @media (min-width: 640px) {
@@ -209,12 +322,24 @@
     pointer-events: none;
   }
 
+  /* Two notes always fit side by side, and a note alone in its row sits in the middle. */
   .notes {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-    align-content: start;
-    justify-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: center;
     gap: 26px 12px;
+  }
+  .notes li {
+    width: min(148px, calc(50% - 6px));
+  }
+  .new-note-row {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+  }
+  .new-note-row > .note {
+    width: min(148px, 100%);
   }
 
   .landing-before,
@@ -227,22 +352,6 @@
   }
   .landing-after {
     right: -8px;
-  }
-
-  @container (max-width: 279px) {
-    .landing-before,
-    .landing-after {
-      inset-block: auto;
-      inset-inline: 0;
-      width: auto;
-      height: 3px;
-    }
-    .landing-before {
-      top: -14px;
-    }
-    .landing-after {
-      bottom: -14px;
-    }
   }
 
   /* Controls */
@@ -333,6 +442,93 @@
   .blank-note {
     min-height: 120px;
     border: 2px dashed #a9b2ba;
+  }
+
+  /* A line written straight on the board or the note. */
+  .written-line {
+    min-height: 44px;
+    border-bottom: 2.5px solid var(--ink-line);
+    font-family: var(--font-marker);
+    font-weight: 700;
+  }
+  .written-note {
+    font-family: var(--font-marker);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.22;
+  }
+  .writing-note {
+    min-height: 132px;
+    padding: 14px 4px 4px;
+  }
+  .writing-note .link {
+    margin-left: 8px;
+  }
+
+  /* The places where something new can be written */
+  .add-note > svg {
+    width: 30px;
+    height: 30px;
+  }
+  .add-note {
+    display: flex;
+    width: min(148px, 100%);
+    min-height: 132px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: var(--font-marker);
+    font-weight: 700;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .add-note:hover {
+    border-color: var(--ink);
+    background: rgb(255 228 92 / 0.25);
+    color: var(--ink);
+  }
+  .add-column {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .add-column:hover {
+    color: var(--ink);
+  }
+
+  /* The question a note asks, written over it */
+  .erase-ask {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px;
+    background:
+      linear-gradient(
+        to top right,
+        transparent calc(50% - 2px),
+        rgb(179 38 30 / 0.5),
+        transparent calc(50% + 2px)
+      ),
+      rgb(255 255 255 / 0.9);
+    text-align: center;
+  }
+  .erase-choice {
+    min-height: 44px;
+    width: 100%;
+    font-family: var(--font-marker);
+    font-size: 17px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
   }
 
   /* Tool ledge */

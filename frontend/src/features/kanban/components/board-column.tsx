@@ -12,14 +12,11 @@ import { TYPE_LABEL } from "../note-facts";
 import { useCreateCard, useDeleteBoard, useRenameBoard, useSetBoardDone } from "../queries";
 import type { Board, CardType } from "../schema";
 import { NameForm } from "./name-form";
-import { StickyNote } from "./note";
+import { NewNote } from "./new-note";
+import { StickyNote, type Erasing } from "./note";
 
 export function columnDropId(boardId: string) {
   return `column:${boardId}`;
-}
-
-export function newCardInputId(boardId: string) {
-  return `new-card-${boardId}`;
 }
 
 // Hand-drawn lines: each column gets its own slight wobble.
@@ -40,6 +37,7 @@ export function BoardColumn({
   reducedMotion,
   onOpenCard,
   onAdded,
+  erasing,
 }: {
   board: Board;
   boards: Board[];
@@ -50,6 +48,8 @@ export function BoardColumn({
   reducedMotion: boolean;
   onOpenCard: (cardId: string) => void;
   onAdded: () => void;
+  /** The card that was dropped on the eraser, if it is still waiting for an answer. */
+  erasing: (Erasing & { cardId: string }) | null;
 }) {
   const moves = useRequiredKanbanMoves();
   const createCard = useCreateCard();
@@ -103,7 +103,7 @@ export function BoardColumn({
               transition: reducedMotion ? undefined : transition,
             }
       }
-      className={`@container relative flex h-full min-h-0 w-[78vw] shrink-0 snap-start flex-col sm:w-80 xl:w-auto xl:min-w-64 xl:flex-1 ${
+      className={`relative flex h-full min-h-0 w-[78vw] shrink-0 snap-start flex-col sm:w-80 xl:w-auto xl:min-w-80 xl:flex-1 ${
         isDragging ? "opacity-40" : ""
       }`}
     >
@@ -116,12 +116,13 @@ export function BoardColumn({
       ) : null}
       <header className="relative px-2 pt-2">
         {editing ? (
-          <div className="py-2">
+          <div className="py-1 pr-2 pl-12">
             <NameForm
               label="Board name"
               submitLabel="Save name"
               initialValue={board.board_name}
-              onCancel={() => setEditing(false)}
+              className="text-xl"
+              onDismiss={() => setEditing(false)}
               onSave={async (name) => {
                 await renameBoard.mutateAsync({ id: board.id, name });
                 setEditing(false);
@@ -199,54 +200,51 @@ export function BoardColumn({
           isOver && dragging ? "bg-marker/10" : ""
         }`}
       >
-        {board.cards.length === 0 ? (
-          <div className="relative">
-            {landing ? <span aria-hidden="true" className="landing -top-3 h-[3px] w-full" /> : null}
-            <p className="blank-note grid place-items-center p-3 text-center text-sm text-muted">
-              No cards yet.
+        <div className="notes">
+          {board.cards.length === 0 ? (
+            <div className="relative w-full">
+              {landing ? (
+                <span aria-hidden="true" className="landing -top-3 h-[3px] w-full" />
+              ) : null}
+              <p className="text-center text-sm text-muted">No cards yet.</p>
+            </div>
+          ) : cards.length === 0 && filter ? (
+            <p className="w-full text-center text-sm text-muted">
+              No {TYPE_LABEL[filter].toLowerCase()} notes here.
             </p>
-          </div>
-        ) : cards.length === 0 && filter ? (
-          <p className="text-center text-sm text-muted">
-            No {TYPE_LABEL[filter].toLowerCase()} notes here.
-          </p>
-        ) : (
-          <SortableContext items={cards.map((card) => card.id)} strategy={rectSortingStrategy}>
-            <ul aria-label="Cards" className="notes">
-              {cards.map((card, position) => (
-                <StickyNote
-                  key={card.id}
-                  card={card}
-                  landing={
-                    landing === null
-                      ? null
-                      : landingAfterId === card.id
-                        ? "after"
-                        : !landingAfterId && position === 0
-                          ? "before"
-                          : null
-                  }
-                  pending={moves.pendingCardIds.has(card.id)}
-                  reducedMotion={reducedMotion}
-                  onOpenCard={onOpenCard}
-                />
-              ))}
-            </ul>
-          </SortableContext>
-        )}
-      </div>
-      <div className="px-3 pt-1 pb-3">
-        <NameForm
-          inputId={newCardInputId(board.id)}
-          label="New card name"
-          submitLabel="Add card"
-          resetOnSave
-          inline
-          onSave={async (name) => {
-            await createCard.mutateAsync({ boardId: board.id, name });
-            onAdded();
-          }}
-        />
+          ) : (
+            <SortableContext items={cards.map((card) => card.id)} strategy={rectSortingStrategy}>
+              <ul aria-label="Cards" className="contents">
+                {cards.map((card, position) => (
+                  <StickyNote
+                    key={card.id}
+                    card={card}
+                    landing={
+                      landing === null
+                        ? null
+                        : landingAfterId === card.id
+                          ? "after"
+                          : !landingAfterId && position === 0
+                            ? "before"
+                            : null
+                    }
+                    pending={moves.pendingCardIds.has(card.id)}
+                    reducedMotion={reducedMotion}
+                    onOpenCard={onOpenCard}
+                    erasing={erasing?.cardId === card.id ? erasing : null}
+                  />
+                ))}
+              </ul>
+            </SortableContext>
+          )}
+          <NewNote
+            boardId={board.id}
+            onCreate={async (name) => {
+              await createCard.mutateAsync({ boardId: board.id, name });
+              onAdded();
+            }}
+          />
+        </div>
       </div>
     </section>
   );
