@@ -67,6 +67,7 @@ Added at slice 3. The database and frontend work use these names.
 - The database sets `id`, `position`, `performed_by`, `created_at`, and `updated_at`.
 - Read policies do not hide deleted rows. The app filters on `is_deleted = false`.
 - A board cannot be added to a deleted Kanban.
+- A card `description` is empty text by default.
 - A name has at least 1 character that is not a space, and at most 200 characters.
 
 ### Functions
