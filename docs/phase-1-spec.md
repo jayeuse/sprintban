@@ -51,6 +51,39 @@ A database trigger creates the profile when a user is created. Names start empty
 - Each create, edit, and move of a card writes one `events` row in the same transaction.
 - A stale `version` changes nothing and returns a distinct error code.
 
+## Database interface
+
+Added at slice 3. The database and frontend work use these names.
+
+### Table access for `authenticated`
+
+| Table | Read | Insert | Update |
+|---|---|---|---|
+| `kanban` | all rows | `kanban_name` | `kanban_name`, `is_deleted` |
+| `boards` | all rows | `kanban_id`, `board_name`, `is_done_column` | `board_name`, `is_done_column` |
+| `cards` | all rows | none (functions, slice 4) | none (functions, slice 4) |
+
+- No role of the app can hard delete a row.
+- The database sets `id`, `position`, `performed_by`, `created_at`, and `updated_at`.
+- Read policies do not hide deleted rows. The app filters on `is_deleted = false`.
+- A board cannot be added to a deleted Kanban.
+- A name has at least 1 character that is not a space, and at most 200 characters.
+
+### Functions
+
+| Function | Rule |
+|---|---|
+| `delete_board(p_board_id uuid)` | Soft delete. Refused while the board has a card that is not deleted |
+| `move_board(p_board_id uuid, p_after_id uuid default null)` | Puts the board after `p_after_id`; null means first. Both boards are in the same Kanban |
+
+### Error codes
+
+| Code | Meaning |
+|---|---|
+| `SB001` | The row, or the `p_after_id` row, does not exist or is deleted |
+| `SB002` | The board still has cards |
+| `SB003` | The card `version` is stale (slice 4) |
+
 ## Screens
 
 - `/sign-in`: email and password.
