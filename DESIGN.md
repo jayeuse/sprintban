@@ -197,7 +197,7 @@ Light comes from above. Shadows are real: they have an offset and a soft blur, a
 - **Surface inset** (`inset 0 0 14px rgba(60,75,90,.18)`): the enamel sits below the frame.
 - **Resting note** (`0 1px 2px rgba(0,0,0,.2), 0 15px 15px -11px rgba(25,35,50,.6)`): paper with a lifted bottom edge.
 - **Lifted note** (`drop-shadow(0 18px 14px rgba(0,0,0,.3))`): a note in the hand during a drag.
-- **Held note** (`0 30px 50px -12px rgba(0,0,0,.55)`): the back of a note, above a dimmed board.
+- **Held note** (`0 30px 50px -12px rgba(0,0,0,.55)`): the open note, above a dimmed board.
 
 ### Named Rules
 **The Real Object Rule.** A shadow is allowed only under a thing that would cast one: frame, note, magnet, ledge, tool. Flat things drawn on the board have no shadow.
@@ -215,11 +215,17 @@ Paper has square corners. The frame has round corners (14px) and the surface a s
 - **Urgent flag:** a red index tab at the left edge, with the word.
 - **Blocked:** the note turns about 14 degrees, with the reason in red marker below it.
 - **Hover:** grows by 4%. **Drag:** grows by 9% and casts the lifted shadow. **Focus:** a visible blue ring.
-- **Click or Enter:** opens the back of the note.
+- **Click or Enter:** opens the note.
 - **Hover never draws lines or paths over the board.**
 
-### Back of the note
-The card detail view. It is the note, turned over, in the same paper colour. Order: title, type, description, "Where it has been" (the history as a vertical line of dots). A key and a checklist join this order when the product has them. Close control: "Close". The visible word matches its accessible name. It also closes with Escape. It is a real modal dialog and returns focus to the note.
+### The open note
+The card view is the note itself, large, in its paper colour, with tape on top. It is a real modal dialog and returns focus to the small note.
+
+**Front: writing only.** The user writes straight on the paper. The title and the description are in marker lettering, with no boxes. The caret and a faint light on the paper show where the writing goes. The bottom edge holds the tally, the type word, the save state, and the turned-up corner "Turn over".
+
+**Back: everything else.** The column and the days in it, the paper (type) as four small notes, move, "Where it has been" (the history as a vertical line of dots), and delete. "Turn back" returns to the front. A key and a checklist join the note when the product has them.
+
+**Saving.** There is no save button. Writing saves when the user leaves the writing area, turns the note, closes it, or goes back. A failed save keeps the note open and offers "Close without saving". After a conflict, nothing saves until the user picks "Keep my text" or "Load saved version".
 
 ### Column heading
 Marker lettering, a count, and a hand-drawn underline. A work limit is written in red inside a hand-drawn ring.

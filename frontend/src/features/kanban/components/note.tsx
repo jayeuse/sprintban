@@ -8,7 +8,7 @@ export function cardElementId(cardId: string) {
 }
 
 /** One stroke for each day in the column, in groups of five. */
-function Tally({ days }: { days: number | null }) {
+export function Tally({ days }: { days: number | null }) {
   if (days === null) return <span />;
   if (days === 0) return <span className="font-marker">today</span>;
   if (days > 15) return <span className="font-marker">{days}d</span>;

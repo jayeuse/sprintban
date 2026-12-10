@@ -435,11 +435,6 @@
     outline: 3px solid var(--marker-red);
   }
 
-  /* The back of a note: the same paper, with darker small text. */
-  .card-back {
-    --ink-soft: #2f3841;
-  }
-
   /* A message on coloured paper sits on a white strip to stay readable. */
   .alert-strip {
     padding: 6px 10px;
@@ -448,6 +443,137 @@
     color: var(--marker-red);
     font-size: 14px;
     font-weight: 700;
+  }
+
+  /* The open note: one large sheet. It keeps its size when it turns over. */
+  .big-note {
+    --ink-soft: #2f3841;
+    position: relative;
+    display: flex;
+    height: min(32rem, calc(100dvh - 3.5rem));
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 24px 18px;
+  }
+  .big-note::before {
+    position: absolute;
+    top: -11px;
+    left: 50%;
+    width: 96px;
+    height: 26px;
+    translate: -50% 0;
+    rotate: -2deg;
+    background: rgb(205 214 222 / 0.72);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+    content: "";
+  }
+  .big-note .btn:not(.btn-primary) {
+    background: transparent;
+  }
+  .big-note .btn:not(.btn-primary, :disabled):hover {
+    background: rgb(255 255 255 / 0.45);
+  }
+
+  /* Writing straight on the paper: no boxes. */
+  .writing-field {
+    width: 100%;
+    padding: 4px 8px;
+    resize: none;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ink);
+    outline-offset: 4px;
+    caret-color: var(--ink);
+  }
+  .writing-field::placeholder {
+    color: var(--ink-soft);
+    opacity: 0.8;
+  }
+  /* The caret shows where you write. A faint light on the paper shows the area. */
+  .writing-field:hover {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .writing-field:focus,
+  .writing-field:focus-visible {
+    outline: 2px solid transparent;
+    background: rgb(255 255 255 / 0.26);
+  }
+  @media (forced-colors: active) {
+    .writing-field:focus {
+      outline-color: Highlight;
+    }
+  }
+
+  /* A one-line field that grows with its text. */
+  .grow-field {
+    display: grid;
+  }
+  .grow-field > textarea,
+  .grow-field::after {
+    grid-area: 1 / 1;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .grow-field::after {
+    padding: 4px 8px;
+    visibility: hidden;
+    content: attr(data-value) " ";
+  }
+
+  /* The corner you lift to see the back. */
+  .turn-over {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: flex-end;
+    margin: 0 -24px -18px 0;
+    padding: 0 40px 14px 12px;
+    background: linear-gradient(
+      315deg,
+      var(--wall) 0 20px,
+      rgb(0 0 0 / 0.22) 20px,
+      rgb(255 255 255 / 0.7) 34px,
+      transparent 34px
+    );
+    font-family: var(--font-marker);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .turn-over:hover {
+    text-decoration: underline;
+  }
+
+  .line-field {
+    width: 100%;
+    min-height: 44px;
+    border-bottom: 2px solid var(--ink);
+    background: transparent;
+    font-size: 16px;
+  }
+  .line-field option {
+    background: #fff;
+  }
+
+  /* Pick the paper: four small notes. */
+  .swatch {
+    display: grid;
+    width: 64px;
+    height: 60px;
+    place-items: center;
+    border: 1px solid rgb(29 35 42 / 0.35);
+    font-family: var(--font-marker);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: translate 150ms ease-out;
+  }
+  .swatch:has(:checked) {
+    translate: 0 -4px;
+    outline: 3px solid var(--ink);
+  }
+  .swatch:has(:focus-visible) {
+    outline: 3px solid var(--marker-blue);
+    outline-offset: 2px;
   }
 
   /* Turning a note over */

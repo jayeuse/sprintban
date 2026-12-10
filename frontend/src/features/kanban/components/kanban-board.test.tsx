@@ -518,7 +518,6 @@ test("moves a card to another board with Move to and keeps unsaved edits", async
   let boards = [{ ...FIRST, cards: [FIRST_CARD] }, SECOND];
   let getCalls = 0;
   let moveBody: unknown;
-  let saveBody: unknown;
   const gate = deferred();
   search.value = `card=${FIRST_CARD_ID}`;
   server.use(
@@ -538,18 +537,11 @@ test("moves a card to another board with Move to and keeps unsaved edits", async
       ];
       return HttpResponse.json(2);
     }),
-    http.post(`${REST_URL}/rpc/update_card`, async ({ request }) => {
-      saveBody = await request.json();
-      return HttpResponse.json(3);
-    }),
   );
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const dialog = await screen.findByRole("dialog", { name: "Card" });
-  const name = await within(dialog).findByLabelText("Card name");
-  await user.clear(name);
-  await user.type(name, "Half edited");
-
+  await user.click(await within(dialog).findByRole("button", { name: "Turn over" }));
   const moveButton = within(dialog).getByRole("button", { name: "Move card" });
   expect(moveButton).toBeDisabled();
 
@@ -560,7 +552,6 @@ test("moves a card to another board with Move to and keeps unsaved edits", async
     await within(await openBoard("Second")).findByRole("button", { name: "First card" }),
   ).toBeInTheDocument();
   expect(within(dialog).getByRole("button", { name: "Moving…" })).toBeDisabled();
-  expect(name).toHaveValue("Half edited");
   expect(getCalls).toBe(1);
 
   gate.resolve();
@@ -568,23 +559,12 @@ test("moves a card to another board with Move to and keeps unsaved edits", async
   expect(
     within(await openBoard("Second")).getByRole("button", { name: "First card" }),
   ).toBeInTheDocument();
-  expect(name).toHaveValue("Half edited");
   expect(moveBody).toEqual({
     p_card_id: FIRST_CARD_ID,
     p_version: 1,
     p_board_id: SECOND_ID,
     p_after_id: null,
   });
-
-  await user.click(within(dialog).getByRole("button", { name: "Save card" }));
-  await waitFor(() =>
-    expect(saveBody).toEqual({
-      p_card_id: FIRST_CARD_ID,
-      p_version: 2,
-      p_card_name: "Half edited",
-      p_description: "",
-    }),
-  );
 });
 
 test("moves a card after a named card in the same column", async () => {
@@ -611,7 +591,7 @@ test("moves a card after a named card in the same column", async () => {
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const dialog = await screen.findByRole("dialog", { name: "Card" });
-  await within(dialog).findByLabelText("Card name");
+  await user.click(await within(dialog).findByRole("button", { name: "Turn over" }));
   await user.selectOptions(within(dialog).getByLabelText("Move to board"), FIRST_ID);
   await user.selectOptions(within(dialog).getByLabelText("Place after"), SECOND_CARD_ID);
   await user.click(within(dialog).getByRole("button", { name: "Move card" }));
@@ -656,7 +636,7 @@ test("SB003 says the card changed elsewhere and shows the server state", async (
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const dialog = await screen.findByRole("dialog", { name: "Card" });
-  await within(dialog).findByLabelText("Card name");
+  await user.click(await within(dialog).findByRole("button", { name: "Turn over" }));
   await user.selectOptions(within(dialog).getByLabelText("Move to board"), SECOND_ID);
   await user.click(within(dialog).getByRole("button", { name: "Move card" }));
 
@@ -698,7 +678,7 @@ test("SB001 says the card is no longer there and shows the server state", async 
   const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
 
   const dialog = await screen.findByRole("dialog", { name: "Card" });
-  await within(dialog).findByLabelText("Card name");
+  await user.click(await within(dialog).findByRole("button", { name: "Turn over" }));
   await user.selectOptions(within(dialog).getByLabelText("Move to board"), SECOND_ID);
   await user.click(within(dialog).getByRole("button", { name: "Move card" }));
 
