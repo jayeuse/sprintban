@@ -5,9 +5,11 @@ import { notifySessionEnded } from "@/lib/session";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 import {
+  cardEventListSchema,
   insertedRowSchema,
   kanbanDetailSchema,
   kanbanListSchema,
+  type CardEvent,
   type Kanban,
   type KanbanDetail,
 } from "./schema";
@@ -124,12 +126,17 @@ export async function deleteKanban(id: string): Promise<void> {
 export async function getKanban(id: string): Promise<KanbanDetail | null> {
   const result = await createBrowserSupabaseClient()
     .from("kanban")
-    .select("id, kanban_name, boards(id, board_name, position, is_done_column)")
+    .select(
+      "id, kanban_name, boards(id, board_name, position, is_done_column, cards(id, board_id, card_name, description, position, version))",
+    )
     .eq("id", id)
     .eq("is_deleted", false)
     .eq("boards.is_deleted", false)
+    .eq("boards.cards.is_deleted", false)
     .order("position", { referencedTable: "boards", ascending: true })
     .order("id", { referencedTable: "boards", ascending: true })
+    .order("position", { referencedTable: "boards.cards", ascending: true })
+    .order("id", { referencedTable: "boards.cards", ascending: true })
     .maybeSingle();
 
   return unwrap(result, kanbanDetailSchema.nullable());
@@ -168,4 +175,51 @@ export async function deleteBoard(id: string): Promise<void> {
   const result = await createBrowserSupabaseClient().rpc("delete_board", { p_board_id: id });
 
   unwrap(result, z.unknown());
+}
+
+export async function createCard(boardId: string, name: string): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("create_card", {
+    p_board_id: boardId,
+    p_card_name: name,
+  });
+
+  unwrap(result, z.uuid());
+}
+
+export async function updateCard({
+  id,
+  version,
+  name,
+  description,
+}: {
+  id: string;
+  version: number;
+  name: string;
+  description: string;
+}): Promise<number> {
+  const result = await createBrowserSupabaseClient().rpc("update_card", {
+    p_card_id: id,
+    p_version: version,
+    p_card_name: name,
+    p_description: description,
+  });
+
+  return unwrap(result, z.number().int());
+}
+
+export async function deleteCard(id: string): Promise<void> {
+  const result = await createBrowserSupabaseClient().rpc("delete_card", { p_card_id: id });
+
+  unwrap(result, z.unknown());
+}
+
+export async function listCardEvents(cardId: string): Promise<CardEvent[]> {
+  const result = await createBrowserSupabaseClient()
+    .from("events")
+    .select("id, event_type, event_detail, created_at")
+    .eq("card_id", cardId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+
+  return unwrap(result, cardEventListSchema);
 }

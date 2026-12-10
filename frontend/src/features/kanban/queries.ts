@@ -2,21 +2,30 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 
 import {
   createBoard,
+  createCard,
   createKanban,
   deleteBoard,
+  deleteCard,
   deleteKanban,
   getKanban,
   KanbanApiError,
+  listCardEvents,
   listKanbans,
   renameBoard,
   renameKanban,
   setBoardDone,
+  updateCard,
 } from "./api";
 
 export const kanbanKeys = {
   all: ["kanban"] as const,
   list: () => [...kanbanKeys.all, "list"] as const,
   detail: (id: string) => [...kanbanKeys.all, "detail", id] as const,
+};
+
+export const cardKeys = {
+  all: ["card"] as const,
+  history: (id: string) => [...cardKeys.all, "history", id] as const,
 };
 
 export const kanbanListQuery = queryOptions({
@@ -28,6 +37,12 @@ export const kanbanDetailQuery = (id: string) =>
   queryOptions({
     queryKey: kanbanKeys.detail(id),
     queryFn: () => getKanban(id),
+  });
+
+export const cardHistoryQuery = (id: string) =>
+  queryOptions({
+    queryKey: cardKeys.history(id),
+    queryFn: () => listCardEvents(id),
   });
 
 function useInvalidateKanbans() {
@@ -91,6 +106,68 @@ export function useDeleteBoard() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
     onError: (error) => {
       // The board is already gone, so show the current server state.
+      if (error instanceof KanbanApiError && error.code === "SB001") {
+        void queryClient.invalidateQueries({ queryKey: kanbanKeys.all });
+      }
+    },
+  });
+}
+
+export function useCreateCard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ boardId, name }: { boardId: string; name: string }) => createCard(boardId, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
+    onError: (error) => {
+      // The board is gone, so show the current server state.
+      if (error instanceof KanbanApiError && error.code === "SB001") {
+        void queryClient.invalidateQueries({ queryKey: kanbanKeys.all });
+      }
+    },
+  });
+}
+
+export function useUpdateCard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      version,
+      name,
+      description,
+    }: {
+      id: string;
+      version: number;
+      name: string;
+      description: string;
+    }) => updateCard({ id, version, name, description }),
+    onSuccess: async (_version, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
+        queryClient.invalidateQueries({ queryKey: cardKeys.history(variables.id) }),
+      ]);
+    },
+    onError: (error, variables) => {
+      // A stale version or a gone card: show the current server state next to the typed text.
+      if (error instanceof KanbanApiError && (error.code === "SB003" || error.code === "SB001")) {
+        void queryClient.invalidateQueries({ queryKey: kanbanKeys.all });
+        void queryClient.invalidateQueries({ queryKey: cardKeys.history(variables.id) });
+      }
+    },
+  });
+}
+
+export function useDeleteCard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteCard(id),
+    onSuccess: async (_result, id) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: kanbanKeys.all }),
+        queryClient.invalidateQueries({ queryKey: cardKeys.history(id) }),
+      ]);
+    },
+    onError: (error) => {
       if (error instanceof KanbanApiError && error.code === "SB001") {
         void queryClient.invalidateQueries({ queryKey: kanbanKeys.all });
       }

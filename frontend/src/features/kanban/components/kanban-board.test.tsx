@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { renderWithQuery } from "@/test/render";
 import { server } from "@/test/server";
@@ -9,30 +9,81 @@ import { REST_URL } from "@/test/supabase";
 
 import { KanbanBoard } from "./kanban-board";
 
+// Next keeps useSearchParams in step with the History API, so a card needs no server request.
+const { search } = vi.hoisted(() => ({ search: { value: "" } }));
+
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => (
     <a href={href}>{children}</a>
   ),
 }));
 
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(search.value),
+}));
+
 const KANBAN_ID = "44444444-4444-4444-8444-444444444444";
 const FIRST_ID = "55555555-5555-4555-8555-555555555555";
 const SECOND_ID = "66666666-6666-4666-8666-666666666666";
 const LAST_ID = "77777777-7777-4777-8777-777777777777";
+const FIRST_CARD_ID = "88888888-8888-4888-8888-888888888888";
+const SECOND_CARD_ID = "99999999-9999-4999-8999-999999999999";
+const NEW_CARD_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+type CardRow = {
+  id: string;
+  board_id: string;
+  card_name: string;
+  description: string;
+  position: number;
+  version: number;
+};
 
 type BoardRow = {
   id: string;
   board_name: string;
   position: number;
   is_done_column: boolean;
+  cards: CardRow[];
 };
 
-function board(id: string, board_name: string, position: number): BoardRow {
-  return { id, board_name, position, is_done_column: false };
+function card(
+  id: string,
+  board_id: string,
+  card_name: string,
+  position: number,
+  extra: Partial<CardRow> = {},
+): CardRow {
+  return {
+    id,
+    board_id,
+    card_name,
+    description: "",
+    position,
+    version: 1,
+    ...extra,
+  };
+}
+
+function board(id: string, board_name: string, position: number, cards: CardRow[] = []): BoardRow {
+  return { id, board_name, position, is_done_column: false, cards };
 }
 
 const FIRST = board(FIRST_ID, "First", 1000);
 const SECOND = board(SECOND_ID, "Second", 2000);
+const FIRST_CARD = card(FIRST_CARD_ID, FIRST_ID, "First card", 1000);
+const SECOND_CARD = card(SECOND_CARD_ID, FIRST_ID, "Second card", 2000);
+
+const push = vi.spyOn(window.history, "pushState");
+const replace = vi.spyOn(window.history, "replaceState");
+const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+
+beforeEach(() => {
+  search.value = "";
+  push.mockClear();
+  replace.mockClear();
+  back.mockClear();
+});
 
 function detailHandler(getBoards: () => BoardRow[], capture?: (url: URL) => void) {
   return http.get(`${REST_URL}/kanban`, ({ request }) => {
@@ -45,11 +96,17 @@ async function openBoard(name: string): Promise<HTMLElement> {
   return screen.findByRole("region", { name });
 }
 
+function cardNames(region: HTMLElement): string[] {
+  return within(region)
+    .queryAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
+}
+
 test("shows the kanban and its boards in the served order", async () => {
   let query: URL | undefined;
   server.use(
     detailHandler(
-      () => [FIRST, SECOND],
+      () => [{ ...FIRST, cards: [SECOND_CARD, FIRST_CARD] }, SECOND],
       (url) => {
         query = url;
       },
@@ -62,13 +119,96 @@ test("shows the kanban and its boards in the served order", async () => {
     .getAllByRole("heading", { level: 2 })
     .map((heading) => heading.textContent);
   expect(headings).toEqual(["First", "Second", "New board"]);
+
+  const first = await openBoard("First");
+  expect(cardNames(first)).toEqual(["First card", "Second card"]);
+  expect(within(await openBoard("Second")).getByText("No cards yet.")).toBeInTheDocument();
+
   expect(query?.searchParams.get("select")).toBe(
-    "id,kanban_name,boards(id,board_name,position,is_done_column)",
+    "id,kanban_name,boards(id,board_name,position,is_done_column,cards(id,board_id,card_name,description,position,version))",
   );
   expect(query?.searchParams.get("id")).toBe(`eq.${KANBAN_ID}`);
   expect(query?.searchParams.get("is_deleted")).toBe("eq.false");
   expect(query?.searchParams.get("boards.is_deleted")).toBe("eq.false");
   expect(query?.searchParams.get("boards.order")).toBe("position.asc,id.asc");
+  expect(query?.searchParams.get("boards.cards.is_deleted")).toBe("eq.false");
+  expect(query?.searchParams.get("boards.cards.order")).toBe("position.asc,id.asc");
+});
+
+test("adds a card last in its column", async () => {
+  let boards = [{ ...FIRST, cards: [FIRST_CARD] }, SECOND];
+  let rpcBody: unknown;
+  server.use(
+    detailHandler(() => boards),
+    http.post(`${REST_URL}/rpc/create_card`, async ({ request }) => {
+      rpcBody = await request.json();
+      boards = [
+        {
+          ...FIRST,
+          cards: [...(boards[0]?.cards ?? []), card(NEW_CARD_ID, FIRST_ID, "Last", 2000)],
+        },
+        SECOND,
+      ];
+      return HttpResponse.json(NEW_CARD_ID);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  await user.type(within(first).getByLabelText("New card name"), "  Last  ");
+  await user.click(within(first).getByRole("button", { name: "Add card" }));
+
+  await waitFor(() => expect(cardNames(first)).toEqual(["First card", "Last"]));
+  expect(rpcBody).toEqual({ p_board_id: FIRST_ID, p_card_name: "Last" });
+  expect(within(first).getByLabelText("New card name")).toHaveValue("");
+  expect(within(await openBoard("Second")).getByText("No cards yet.")).toBeInTheDocument();
+});
+
+test("opens a card by click or Enter", async () => {
+  server.use(detailHandler(() => [{ ...FIRST, cards: [FIRST_CARD] }]));
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const first = await openBoard("First");
+  const cardButton = within(first).getByRole("button", { name: "First card" });
+
+  const url = `/kanbans/${KANBAN_ID}?card=${FIRST_CARD_ID}`;
+  await user.click(cardButton);
+  expect(push).toHaveBeenCalledWith(null, "", url);
+
+  push.mockClear();
+  cardButton.focus();
+  await user.keyboard("{Enter}");
+  expect(push).toHaveBeenCalledWith(null, "", url);
+});
+
+test("closing a card opened from the board goes back and returns focus to it", async () => {
+  server.use(detailHandler(() => [{ ...FIRST, cards: [FIRST_CARD] }]));
+  const { user, rerenderWithQuery } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  await user.click(await screen.findByRole("button", { name: "First card" }));
+  search.value = `card=${FIRST_CARD_ID}`;
+  rerenderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  await user.click(within(dialog).getByRole("button", { name: "Close card" }));
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(replace).not.toHaveBeenCalled();
+
+  search.value = "";
+  rerenderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "First card" })).toHaveFocus());
+});
+
+test("closing a card opened by its link removes it from the URL without leaving", async () => {
+  server.use(detailHandler(() => [{ ...FIRST, cards: [FIRST_CARD] }]));
+  search.value = `card=${FIRST_CARD_ID}`;
+  renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  // Escape closes a dialog by firing its close event.
+  const dialog = await screen.findByRole("dialog", { name: "Card" });
+  fireEvent(dialog, new Event("close"));
+
+  expect(replace).toHaveBeenCalledWith(null, "", `/kanbans/${KANBAN_ID}`);
+  expect(back).not.toHaveBeenCalled();
 });
 
 test("adds a board last with only the allowed columns", async () => {
@@ -282,4 +422,19 @@ test("a blank board name shows a field error and sends nothing", async () => {
 
   expect(within(newBoard).getByText("Enter a name.")).toBeInTheDocument();
   expect(posted).toBe(false);
+});
+
+test("a failed refresh keeps the board and the typed text", async () => {
+  server.use(detailHandler(() => [FIRST]));
+  const { user, client } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const region = await openBoard("First");
+  await user.type(within(region).getByLabelText("New card name"), "Half typed");
+  server.use(
+    http.get(`${REST_URL}/kanban`, () => HttpResponse.json({ message: "down" }, { status: 500 })),
+  );
+  await act(() => client.invalidateQueries());
+
+  expect(await screen.findByText("Could not load this kanban.")).toBeInTheDocument();
+  expect(screen.getByLabelText("New card name")).toHaveValue("Half typed");
 });
