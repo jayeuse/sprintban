@@ -2,7 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { BoardSkeleton } from "@/components/skeleton";
@@ -11,19 +12,55 @@ import { KanbanApiError } from "../api";
 import {
   kanbanDetailQuery,
   useCreateBoard,
+  useCreateCard,
   useDeleteBoard,
   useRenameBoard,
   useSetBoardDone,
 } from "../queries";
 import type { Board, KanbanDetail } from "../schema";
+import { CardDrawer } from "./card-drawer";
 import { KanbanNotFound } from "./kanban-not-found";
 import { NameForm } from "./name-form";
 
 const button = "rounded-md border px-3 py-2 text-sm disabled:opacity-50";
 
+function cardElementId(cardId: string) {
+  return `card-${cardId}`;
+}
+
 export function KanbanBoard({ kanbanId }: { kanbanId: string }) {
   const query = useQuery(kanbanDetailQuery(kanbanId));
   const kanban = query.data ?? null;
+  const cardId = useSearchParams().get("card");
+  const openCardId = useRef<string | null>(null);
+  const openedHere = useRef(false);
+
+  useEffect(() => {
+    if (cardId) {
+      openCardId.current = cardId;
+      return;
+    }
+    const lastOpen = openCardId.current;
+    if (!lastOpen) return;
+    openCardId.current = null;
+    const element = document.getElementById(cardElementId(lastOpen));
+    if (element instanceof HTMLElement) element.focus();
+  }, [cardId]);
+
+  // The History API changes the URL without a server request.
+  function openCard(id: string) {
+    openedHere.current = true;
+    window.history.pushState(null, "", `/kanbans/${kanbanId}?card=${id}`);
+  }
+
+  function closeCard() {
+    if (openedHere.current) {
+      openedHere.current = false;
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", `/kanbans/${kanbanId}`);
+    }
+  }
 
   return (
     <main className="flex h-dvh flex-col">
@@ -46,23 +83,39 @@ export function KanbanBoard({ kanbanId }: { kanbanId: string }) {
       ) : null}
 
       {query.isSuccess && query.data === null ? <KanbanNotFound /> : null}
-      {query.isSuccess && query.data !== null ? <BoardColumns kanban={query.data} /> : null}
+      {query.isSuccess && query.data !== null ? (
+        <BoardColumns kanban={query.data} onOpenCard={openCard} />
+      ) : null}
+
+      {cardId ? <CardDrawer kanbanId={kanbanId} cardId={cardId} onClose={closeCard} /> : null}
     </main>
   );
 }
 
-function BoardColumns({ kanban }: { kanban: KanbanDetail }) {
+function BoardColumns({
+  kanban,
+  onOpenCard,
+}: {
+  kanban: KanbanDetail;
+  onOpenCard: (cardId: string) => void;
+}) {
   return (
     <div className="flex min-h-0 flex-1 snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto p-4 xl:snap-none xl:overflow-y-hidden">
       {kanban.boards.map((board) => (
-        <BoardColumn key={board.id} board={board} />
+        <BoardColumn key={board.id} board={board} onOpenCard={onOpenCard} />
       ))}
       <NewBoardColumn kanbanId={kanban.id} />
     </div>
   );
 }
 
-function BoardColumn({ board }: { board: Board }) {
+function BoardColumn({
+  board,
+  onOpenCard,
+}: {
+  board: Board;
+  onOpenCard: (cardId: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const renameBoard = useRenameBoard();
@@ -147,10 +200,44 @@ function BoardColumn({ board }: { board: Board }) {
           </p>
         ) : null}
       </header>
-      <div className="flex-1 overflow-y-auto p-3">
-        <p className="text-sm text-muted">No cards yet.</p>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {board.cards.length === 0 ? (
+          <p className="text-sm text-muted">No cards yet.</p>
+        ) : (
+          <ul aria-label="Cards" className="flex flex-col gap-2">
+            {board.cards.map((card) => (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  id={cardElementId(card.id)}
+                  onClick={() => onOpenCard(card.id)}
+                  className="w-full rounded-md border px-3 py-2 text-left text-sm break-words hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
+                  {card.card_name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="border-t p-3">
+        <AddCardForm boardId={board.id} />
       </div>
     </section>
+  );
+}
+
+function AddCardForm({ boardId }: { boardId: string }) {
+  const createCard = useCreateCard();
+  return (
+    <NameForm
+      label="New card name"
+      submitLabel="Add card"
+      resetOnSave
+      onSave={async (name) => {
+        await createCard.mutateAsync({ boardId, name });
+      }}
+    />
   );
 }
 
