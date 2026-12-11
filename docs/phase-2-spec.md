@@ -1,0 +1,135 @@
+# Phase 2: people, access, registration
+
+Status: **draft**. No code starts before the owner approves it.
+
+## Contract
+
+- **Outcome:** a person registers, gets an invitation to a Kanban, and can do only what the Kanban owner allows.
+- **Keep:** everything in `phase-1-spec.md`, except "a signed-in user reads and changes everything".
+- **Not in Phase 2:** groups, custom levels, per-card or per-column hiding, live updates, invitation emails, transfer of ownership, account deletion, sprints.
+
+## People and access
+
+One Kanban has one owner. Every other person is a member with a level.
+
+| Level | Can do |
+|---|---|
+| Owner | Everything, also rename or delete the Kanban, manage people, and mark the Done column |
+| Can edit | Read everything. Create cards. Do what the switches allow |
+| Can view | Read the Kanban, its cards, and their history |
+
+A person who is not a member sees nothing of the Kanban. The app shows "Kanban not found".
+
+### Switches for "Can edit"
+
+The owner sets them for one person on one Kanban.
+
+| Switch | When it is off | Start |
+|---|---|---|
+| Change other people's cards | The person edits, moves, tags, and assigns only their own cards | on |
+| Delete cards | No delete | on |
+| Move cards into and out of Done | Also no new card in a Done column | on |
+| Change columns | No add, rename, move, or delete of columns | on |
+| Change types and tags | The person uses them but does not edit the list | on |
+| Invite people | No invitations | off |
+
+- A card is a person's **own** when the person created it or is assigned to it.
+- "Delete cards" with "Change other people's cards" off means: delete own cards only.
+- Only the owner marks or unmarks a Done column. Without this rule, a person could pass the Done switch.
+- A person with "Invite people" invites with a level and switches no higher than their own. Only the owner changes or removes members.
+- A member can leave a Kanban. The owner cannot.
+
+## Invitations
+
+- The inviter writes an email address and picks a level.
+- The invitation shows to the person on their Kanbans page, after they sign in with that **confirmed** address. They accept or refuse.
+- The app sends no invitation email. The inviter tells the person.
+- The app gives the same answer whether the address has an account or not.
+- An invitation expires after 7 days. The inviter or the owner can cancel it.
+
+## Sign-in and registration
+
+| Item | Rule |
+|---|---|
+| Ways to sign in | Email and password, or Google |
+| Registration | First name, last name, email, password |
+| Confirmation | A password account works only after the person confirms the email |
+| Password | At least 15 characters, no composition rules |
+| Reset | By email |
+| Bots | Cloudflare Turnstile on sign-up, sign-in, and reset |
+| Errors | One message for a wrong email or a wrong password. Registration and reset do not say whether an account exists |
+| Limits | 20 owned Kanbans per account, 50 members and 20 open invitations per Kanban |
+
+A Google account with the same confirmed email joins the existing account.
+
+## Assignees
+
+- Each member can be assigned to a card, at most 5 people.
+- The magnets on a note show the **assigned** people. The back of the note still shows who did what.
+- A person who loses access also loses their assignments.
+
+## Names and existing data
+
+- A name is visible only to people who share a Kanban with that person, now or in the past.
+- The oldest account becomes the owner of all existing Kanbans. Other existing accounts get no access until invited.
+
+## Logs
+
+| Step | What it records | Who reads it |
+|---|---|---|
+| Slice 1 | Invitations, members, levels, switches | The Kanban owner |
+| Slice 5 | Also sign-in and sign-out, and each create, change, delete, and move, with the value before and after | The Kanban owner; a person reads their own sign-ins |
+
+No role of the app can change or delete a log row. Reads are not logged.
+**Phase 2 is not complete without slice 5.**
+
+## Where the rules live
+
+- The database enforces every rule (row level security and functions). The screens only hide or explain.
+- One database function answers "may this person do this on this Kanban".
+- A person who may not see an object gets "not found". A person who sees it but may not change it gets a "not allowed" error, and the app says which switch stops them.
+
+## Slices
+
+| # | Slice | Proof |
+|---|---|---|
+| 1 | Owner, members, switches, and access rules in the database; member log. Sign-ups stay off | AC-1 to AC-5, security review |
+| 2 | People on the board, invitations, switches screen | AC-6, AC-7 |
+| 3 | Registration, Google, confirmation, reset, Turnstile. Then sign-ups on | AC-8 to AC-10, security review |
+| 4 | Assignees | AC-11 |
+| 5 | Full audit log and its screen | AC-12 |
+
+Merge a database change and confirm its deploy before the screens that use it.
+
+## Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| AC-1 | A person who is not a member reads no row of a Kanban and changes nothing, also by direct API calls |
+| AC-2 | A viewer reads the Kanban and every write is refused |
+| AC-3 | Each switch, when off, refuses its action by direct API call; when on, allows it |
+| AC-4 | A person without "Move cards into and out of Done" cannot get a card into or out of Done by any call |
+| AC-5 | After the migration the owner sees every existing Kanban, card, and history line as before |
+| AC-6 | An invitation shows only to the confirmed address it names, and only once accepted gives access |
+| AC-7 | A removed member loses access at the next request |
+| AC-8 | A new password account cannot read anything before it confirms the email |
+| AC-9 | A stranger who registers sees an empty Kanbans page and no names |
+| AC-10 | Password and Google with the same confirmed email open the same account |
+| AC-11 | Only members can be assigned; a person without "Change other people's cards" cannot assign themselves to another person's card |
+| AC-12 | Each action in the log table of slice 5 adds exactly one row; update and delete of a row fail |
+
+## Needed from the owner before slice 3
+
+Enter these in the Supabase dashboard. Do not send them in a chat.
+
+1. An email sender (a Gmail app password on a separate account) in Authentication, Emails, SMTP settings.
+2. A Google sign-in client in Authentication, Providers, Google.
+3. A Cloudflare Turnstile secret key in the Authentication attack protection settings.
+
+Keep "Allow new users to sign up" **off** until the slice 3 security review passes.
+
+## Not verified
+
+- The Gmail sender with Supabase has not been tested.
+- How sign-in and sign-out reach the log (a database trigger on sessions is the first candidate).
+- How Supabase links accounts when emails are confirmed is taken from its documentation; slice 3 tests it.
