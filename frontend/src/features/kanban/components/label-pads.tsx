@@ -61,15 +61,10 @@ export function LabelPads<Colour extends string>({
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // The line on the picked-up pad. Done asks it to save, so a refused name is seen.
   const lineSave = useRef<(() => Promise<boolean>) | null>(null);
-  // A press and its click ask the same question, so the answer is used once.
-  const finishing = useRef(false);
 
   async function finish() {
-    if (finishing.current) return;
-    finishing.current = true;
     const saved = lineSave.current ? await lineSave.current() : true;
     if (saved) onDone();
-    else finishing.current = false;
   }
 
   const shown = items.map((item) =>
@@ -151,6 +146,7 @@ export function LabelPads<Colour extends string>({
                   placeholder="Name…"
                   maxLength={nameMaxLength}
                   describeError={describeError}
+                  saveRef={lineSave}
                   onDismiss={closeAdding}
                   onSave={async (name) => {
                     await onCreate(name, nextColour);
@@ -178,14 +174,9 @@ export function LabelPads<Colour extends string>({
       <button
         type="button"
         className="link pads-done"
-        // The press asks the line to save before the ledge can change height under the pointer.
-        onPointerDown={(event) => {
-          if (event.button === 0) void finish();
-        }}
-        onClick={(event) => {
-          // A keyboard press has no pointerdown; a pointer press was answered there.
-          if (event.detail === 0) void finish();
-        }}
+        // The written line keeps the focus, so the ledge cannot move under the pointer.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void finish()}
       >
         Done
       </button>

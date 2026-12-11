@@ -222,6 +222,37 @@ test("a refused name stays written on the pad when Done is pressed", async () =>
   ]);
 });
 
+test("a refused new name stays written on the new pad when Done is pressed", async () => {
+  server.use(
+    kanbanHandler(() => [TASK, RESEARCH]),
+    http.post(`${REST_URL}/rpc/create_card_type`, () =>
+      HttpResponse.json({ code: "SB005", message: "duplicate" }, { status: 400 }),
+    ),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const pads = await openEditor(user);
+  await user.click(within(pads).getByRole("button", { name: "Add type" }));
+  await user.type(screen.getByLabelText("New type name"), "Task");
+  await user.click(screen.getByRole("button", { name: "Done" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("That name is already used.");
+  expect(screen.getByRole("list", { name: "Card types" })).toBeInTheDocument();
+  expect(screen.getByLabelText("New type name")).toHaveValue("Task");
+});
+
+test("Done acts on release, so a press can be taken back", async () => {
+  server.use(kanbanHandler(() => [TASK, RESEARCH]));
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const pads = await openEditor(user);
+  const done = screen.getByRole("button", { name: "Done" });
+  await user.pointer({ keys: "[MouseLeft>]", target: done });
+  await user.pointer({ keys: "[/MouseLeft]", target: pads });
+
+  expect(screen.getByRole("list", { name: "Card types" })).toBeInTheDocument();
+});
+
 test("removing a type asks first, and Task cannot be removed", async () => {
   const calls: unknown[] = [];
   let types = [TASK, RESEARCH];
