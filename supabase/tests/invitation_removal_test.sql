@@ -272,8 +272,8 @@ SELECT is(
     'f1111111-1111-4111-8111-111111111111',
     'SELECT id FROM public.invitations'
   ),
-  2,
-  'the owner still reads the removed member''s invitation'
+  1,
+  'the owner reads the open invitation, not the one a removed member made'
 );
 
 -- The invitation made before the removal no longer works.
@@ -440,8 +440,8 @@ SELECT is(
     'f1111111-1111-4111-8111-111111111111',
     'SELECT id FROM public.invitations'
   ),
-  3,
-  'the owner reads every invitation, including the dead ones'
+  0,
+  'the owner reads no closed invitation'
 );
 
 SELECT * FROM finish();
