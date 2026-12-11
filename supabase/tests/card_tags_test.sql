@@ -40,11 +40,11 @@ $$;
 INSERT INTO auth.users (id, email)
 VALUES ('11111111-1111-4111-8111-111111111111', 'user-a@example.com');
 
-INSERT INTO public.kanban (id, kanban_name)
+INSERT INTO public.kanban (id, kanban_name, owner_id)
 VALUES
-  ('aaaaaaaa-0000-4000-8000-000000000001', 'Kanban One'),
-  ('aaaaaaaa-0000-4000-8000-000000000002', 'Kanban Full'),
-  ('aaaaaaaa-0000-4000-8000-000000000003', 'Kanban Deleted');
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'Kanban One', '11111111-1111-4111-8111-111111111111'),
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'Kanban Full', '11111111-1111-4111-8111-111111111111'),
+  ('aaaaaaaa-0000-4000-8000-000000000003', 'Kanban Deleted', '11111111-1111-4111-8111-111111111111');
 
 INSERT INTO public.boards (id, kanban_id, board_name)
 VALUES

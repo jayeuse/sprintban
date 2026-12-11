@@ -76,7 +76,7 @@ Assignment works as in Trello.
 
 ## Names and existing data
 
-- A name is visible only to people who share a Kanban with that person, now or in the past.
+- A person sees their own name. The owner and current members of a Kanban also see everyone who is or was on it. A removed person sees no names from that Kanban.
 - The oldest account becomes the owner of all existing Kanbans. Other existing accounts get no access until invited.
 
 ## Logs
@@ -145,7 +145,7 @@ A switch has an effect only when `access` is `edit`.
 |---|---|
 | `kanban`, `boards`, `cards`, `events`, `card_types`, `card_tags`, `kanban_members` | Those of a Kanban they own or are a current member of |
 | `member_log` | Those of a Kanban they own |
-| `profiles` | Their own, and each person who shares or shared a Kanban with them |
+| `profiles` | Their own, and each person who is or was on a Kanban they own or are a current member of |
 
 The `kanban` select policy compares `owner_id` on the row itself, so `insert ... returning` works.
 

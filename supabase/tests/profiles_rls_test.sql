@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(28);
+SELECT plan(30);
 
 -- Transaction-scoped helpers so role switches never block pgTAP writes to __tresults__.
 CREATE FUNCTION pg_temp.run_as(target_role text, user_id uuid, query text)
@@ -54,11 +54,21 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$;
 
--- Setup two users in auth.users; the trigger should create both profiles.
+-- Setup three users in auth.users; the trigger should create all profiles.
 INSERT INTO auth.users (id, email)
 VALUES
   ('11111111-1111-4111-8111-111111111111', 'user-a@example.com'),
-  ('22222222-2222-4222-8222-222222222222', 'user-b@example.com');
+  ('22222222-2222-4222-8222-222222222222', 'user-b@example.com'),
+  ('33333333-3333-4333-8333-333333333333', 'user-c@example.com');
+
+-- A and B share a Kanban. C shares nothing, so C stays unknown to both.
+INSERT INTO public.kanban (kanban_name, owner_id)
+VALUES ('Shared Kanban', '11111111-1111-4111-8111-111111111111');
+
+INSERT INTO public.kanban_members (kanban_id, user_id, access)
+SELECT id, '22222222-2222-4222-8222-222222222222', 'edit'
+FROM public.kanban
+WHERE kanban_name = 'Shared Kanban';
 
 -- D2: Trigger creates profile with defaults, and trigger function is hardened.
 SELECT results_eq(
@@ -144,16 +154,36 @@ SELECT throws_ok(
   'D4: anon cannot delete from profiles'
 );
 
--- D4: authenticated can select all profiles, cannot insert or delete.
+-- D4: authenticated selects the people they share a Kanban with, not everyone.
+SELECT is(
+  pg_temp.count_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$SELECT id FROM public.profiles$$
+  ),
+  2,
+  'D4: a signed-in person selects their own name and a shared Kanban person'
+);
+
 SELECT is(
   pg_temp.count_as(
     'authenticated',
     '11111111-1111-4111-8111-111111111111',
     $$SELECT id FROM public.profiles
-      WHERE id IN ('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222')$$
+      WHERE id = '33333333-3333-4333-8333-333333333333'$$
+  ),
+  0,
+  'D4: a signed-in person cannot select a profile they never shared a Kanban with'
+);
+
+SELECT is(
+  pg_temp.count_as(
+    'authenticated',
+    '22222222-2222-4222-8222-222222222222',
+    $$SELECT id FROM public.profiles$$
   ),
   2,
-  'D4: authenticated can select all profiles'
+  'D4: the shared Kanban makes the owner and the member visible to each other'
 );
 
 SELECT throws_ok(
