@@ -12,7 +12,7 @@
 | Caller | Rights |
 |---|---|
 | Not signed in (`anon`) | Nothing |
-| Signed in (`authenticated`) | Read and change every Kanban, board, and card. Read card history |
+| Signed in (`authenticated`) | Read and change every Kanban, board, and card. Read card history and all names. Change their own name |
 
 - Sign-ups are off in the Supabase dashboard. The owner creates users there.
 - Every table in `public` has row level security and explicit grants.
@@ -34,7 +34,7 @@ All `id` columns are UUIDv7. All tables except `events` have `created_at`, `upda
 | `card_tags` | `kanban_id`, `tag_id`, `tag_name` (1 to 12), `colour`, `position`, `performed_by` (no `id`) |
 | `events` | `id`, `card_id`, `performed_by`, `event_type`, `event_detail` (jsonb), `created_at` |
 
-A database trigger creates the profile when a user is created. Names start empty.
+A database trigger creates the profile when a user is created. Names start empty. Each part of a name has at most 60 characters.
 
 ## Writes
 
@@ -133,8 +133,8 @@ Added at slice 3. The database and frontend work use these names.
 - `/sign-in`: email and password.
 - `/kanbans`: list, create, rename, delete, open.
 - `/kanbans/[kanbanId]`: boards and cards, inline create, edit, and delete, drag and drop, "Move to" menu.
-- Card drawer (`?card=<id>`): edit name and description, read the history, oldest first.
-- Style: plain and neutral. From 1280px the board fills the window. On phones, columns scroll sideways.
+- Open card (`?card=<id>`): write the name and description, read the history, oldest first.
+- Style: see `DESIGN.md`. From 1280px the board fills the window. On phones, columns scroll sideways.
 
 ## Acceptance criteria
 

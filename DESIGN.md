@@ -233,18 +233,18 @@ Marker lettering, a count, and a hand-drawn underline. A work limit is written i
 ### Tool ledge
 - **Note pad:** a stack of yellow paper labelled "New card". It lifts on hover.
 - **Marker:** a marker body with a coloured cap and the type name. Many markers slide along one row, with the tag flags after them.
-- **Type pads:** "Edit types" turns the ledge into small pads of paper, one for each type, and a dashed pad with a plus. Pick up a pad to write its name on the line, choose its paper from the round samples, or remove it. Removing asks first and says that its cards become Task. "Edit tags" does the same for tags. "Done" puts the markers back. No white boxes.
+- **Type pads:** "Edit types" turns the ledge into small pads of paper, one for each type, and a dashed pad with a plus. Pick up a pad to write its name on the line, choose its paper from the round samples, or remove it. Removing asks first and says that its cards become Task. "Edit tags" does the same for tags. "Done" puts the markers back. A refused name stays written on its pad with the reason below it, and "Done" closes only after the name is saved. No white boxes.
 - **Eraser:** a felt block. The dropped note asks "Delete it?" written on the note itself, before it deletes.
 
 ### Buttons, inputs, menus, messages
 Quiet and flat. White, 1.5px ink border, 6px corners, sans type. Fields have a visible label above them and the error below them. Menus and dialogs are white sheets with a shadow. Every target is at least 44px, also when the drawn object is smaller.
 
 ### Empty, loading, and error states
-Every column ends with one dashed note outline with a plus, on its own row in the middle. It opens a blank note to write on, in the same place. A new column and a new Kanban are also written straight on the board or the wall.
+Every column ends with one dashed note outline with a plus, on its own row in the middle. It opens a blank note to write on, in the same place. In a long column the outline stays at the foot of the column and is short, and the notes scroll above it. A new column and a new Kanban are also written straight on the board or the wall.
 
 **No white form boxes on a board.** Anything a user creates or renames is written where it will appear, with no box and no field label in view. Enter or leaving the line saves. Escape cancels.
 
-An empty column shows "No cards yet." above its outline. Loading shows blank notes in the real layout, only after a short delay. An error is a sentence in red marker colour with the next step.
+An empty column shows "No cards yet." above its outline. Loading shows blank notes in the real layout, only after a short delay. An error is a sentence in red marker colour with the next step. A whole screen that cannot show its content (not found, did not load) is one white sheet held by one magnet, with its heading in marker lettering and the next step below it.
 
 ### Motion
 State changes use 180ms ease-out. Turning a note over uses 320ms with `cubic-bezier(.16,1,.3,1)`. Only the thing that the user acted on moves. With reduced motion, nothing turns or grows.

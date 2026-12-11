@@ -32,12 +32,15 @@ Terms the app uses:
 - **Board:** one column inside a Kanban. The interface must not use "board" for the whole Kanban.
 - **Card:** one piece of work, with a name, a description, and a history.
 - **Done column:** a board marked as finished work.
+- **Type:** the kind of work on a card. Each Kanban names its own; the paper colour shows it.
+- **Tag:** a short mark that a Kanban names and a card holds, at most 3 on a card.
+- **Pin:** the initials of a person who worked on a card.
 
-Available now: sign-in, Kanbans, boards, cards, card history, drag and drop, "Move to", and protection against overwriting a newer change. Deleting is a soft delete.
+Available now: sign-in, Kanbans, boards, cards, card types, tags, initial pins, card history, drag and drop, "Move to", and protection against overwriting a newer change. Deleting is a soft delete.
 
 Planned: groups, roles, permissions, assignees, and an audit log (Phase 2); sprints, a sprint filter, and a Backlog view (Phase 3).
 
-Wanted: useful card and sprint information, as project tools give it. Not decided: which fields. Due dates, labels, priority, comments, attachments, and sprint charts do not exist yet. The product must not show them as real until they are built.
+Wanted: useful card and sprint information, as project tools give it. Not decided: which fields. Due dates, priority, comments, attachments, and sprint charts do not exist yet. The product must not show them as real until they are built.
 
 ## Brand Commitments
 
