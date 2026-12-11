@@ -29,7 +29,7 @@ The owner sets them for one person on one Kanban.
 | Change other people's cards | The person edits, moves, tags, and assigns people only on their own cards | on |
 | Delete cards | No delete | on |
 | Move cards into and out of Done | Also no new card in a Done column | on |
-| Change columns | No add, rename, move, or delete of columns | on |
+| Change boards | No add, rename, move, or delete of boards (the columns) | on |
 | Change types and tags | The person uses them but does not edit the list | on |
 | Invite people | No invitations | off |
 
@@ -184,6 +184,46 @@ The permission checks live in functions in a schema `private`, which the Data AP
 | `SB009` | The caller already owns 20 Kanbans |
 
 Check permission before any other state, so that an error tells a stranger nothing.
+
+## Database interface, slice 2
+
+### Table
+
+| Table | Content |
+|---|---|
+| `invitations` | `id`, `kanban_id`, `email` (trimmed, lower case, at most 254), `access`, the six switches, `invited_by`, `expires_at` (creation + 7 days), `accepted_at`, `refused_at`, `cancelled_at`, `created_at` |
+
+An invitation is **open** when it is not accepted, refused, or cancelled, has not expired, and its inviter can still give that level. The last part stops a removed person from using an invitation that they made before. A change that takes this right away (removal, leaving, a lower level or fewer switches) cancels those invitations, so they do not open again when the right returns.
+
+The owner reads every open invitation of the Kanban. A current member reads the open ones that they made. The invited person has no table access and uses `my_invitations()`. Nobody writes the table directly.
+
+Removing a member, or leaving, also cancels the open invitations to that person's address, so that an older invitation cannot bring them back.
+
+### Functions
+
+| Function | Rule |
+|---|---|
+| `create_invitation(p_kanban_id, p_email, p_access, p_can_change_others, p_can_delete_cards, p_can_move_done, p_can_change_columns, p_can_change_labels, p_can_invite)` returns the id | Owner, or a member with `edit` and `can_invite`. A member gives a level and switches no higher than their own. The function never looks for an account |
+| `my_invitations()` returns `id`, `kanban_name`, `invited_by_name`, `access`, `expires_at` | Open invitations for the caller's confirmed address, on Kanbans that are not deleted |
+| `accept_invitation(p_invitation_id)` returns the Kanban id | Only the confirmed address. Adds the member, or brings back a removed one with the new level. A current member or the owner keeps what they have |
+| `refuse_invitation(p_invitation_id)` | Only the confirmed address |
+| `cancel_invitation(p_invitation_id)` | The owner, or the inviter while a current member |
+
+"Confirmed address" is `auth.users.email` with `email_confirmed_at` set, compared without case.
+
+### Limits and codes
+
+| Code | Meaning |
+|---|---|
+| `SB010` | An open invitation for this address already exists on this Kanban |
+| `SB011` | The Kanban already has 20 open invitations |
+| `SB012` | The Kanban already has 50 members |
+
+An invitation that is not open, or is not the caller's, gives `SB001`. A bad address or level gives `23514`. The member limit applies when an invitation is accepted and when it is made.
+
+### Log
+
+`member_log` gets `invitation_sent`, `invitation_accepted`, `invitation_refused`, and `invitation_cancelled`, with the address and level in `event_detail`. `subject_id` is empty when no account is known. An accept that adds a member also writes `member_added`.
 
 ## Needed from the owner before slice 3
 
