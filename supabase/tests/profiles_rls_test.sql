@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(24);
+SELECT plan(28);
 
 -- Transaction-scoped helpers so role switches never block pgTAP writes to __tresults__.
 CREATE FUNCTION pg_temp.run_as(target_role text, user_id uuid, query text)
@@ -301,6 +301,49 @@ SELECT ok(
     WHERE id = '11111111-1111-4111-8111-111111111111'
   ),
   'D5: update trigger overwrites caller-supplied updated_at and performed_by'
+);
+
+-- D6: a name is short, also when it is written without the app.
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$UPDATE public.profiles SET first_name = repeat('a', 61) WHERE id = '11111111-1111-4111-8111-111111111111'$$
+  )$q$,
+  '23514',
+  NULL,
+  'D6: first_name has at most 60 characters'
+);
+
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$UPDATE public.profiles SET middle_name = repeat('a', 61) WHERE id = '11111111-1111-4111-8111-111111111111'$$
+  )$q$,
+  '23514',
+  NULL,
+  'D6: middle_name has at most 60 characters'
+);
+
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$UPDATE public.profiles SET last_name = repeat('a', 61) WHERE id = '11111111-1111-4111-8111-111111111111'$$
+  )$q$,
+  '23514',
+  NULL,
+  'D6: last_name has at most 60 characters'
+);
+
+SELECT lives_ok(
+  $q$SELECT pg_temp.run_as(
+    'authenticated',
+    '11111111-1111-4111-8111-111111111111',
+    $$UPDATE public.profiles SET first_name = repeat('a', 60) WHERE id = '11111111-1111-4111-8111-111111111111'$$
+  )$q$,
+  'D6: a name of 60 characters is accepted'
 );
 
 SELECT * FROM finish();

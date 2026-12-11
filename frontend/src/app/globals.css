@@ -357,13 +357,23 @@
   .notes li {
     width: min(148px, calc(50% - 6px));
   }
+  /* The plus follows the notes. A long column keeps it at the foot, short, so the notes get the room. */
   .new-note-row {
     display: flex;
+    flex: 0 9999 154px;
     width: 100%;
+    min-height: 78px;
     justify-content: center;
+    padding: 10px 12px 12px;
+  }
+  .new-note-row:has(.writing-note) {
+    flex: none;
   }
   .new-note-row > .note {
     width: min(148px, 100%);
+  }
+  .new-note-row > .add-note {
+    min-height: 0;
   }
 
   .landing-before,
@@ -449,6 +459,20 @@
     box-shadow:
       0 1px 2px rgb(0 0 0 / 0.18),
       0 16px 24px -14px rgb(25 35 50 / 0.55);
+  }
+
+  /* A message is a sheet held by one magnet at its top edge, not a note. */
+  .notice {
+    rotate: -1.2deg;
+  }
+  .notice-title {
+    font-size: 1.3125rem;
+    line-height: 1.2;
+  }
+  .notice-magnet {
+    top: -13px;
+    left: 50%;
+    translate: -50% 0;
   }
 
   .magnet {

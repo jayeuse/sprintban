@@ -1,13 +1,14 @@
 import Link from "next/link";
 
+import { BoardNotice } from "@/components/whiteboard";
+
 export function KanbanNotFound() {
   return (
-    <div className="flex flex-col items-start gap-2 p-4">
-      <h2 className="text-2xl">Kanban not found</h2>
-      <p className="text-sm text-muted">This kanban does not exist or was deleted.</p>
-      <Link href="/kanbans" className="link">
+    <BoardNotice title="Kanban not found" level={2}>
+      <p className="text-muted">This kanban does not exist or was deleted.</p>
+      <Link href="/kanbans" className="link text-marker">
         Back to kanbans
       </Link>
-    </div>
+    </BoardNotice>
   );
 }

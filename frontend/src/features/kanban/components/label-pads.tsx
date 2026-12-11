@@ -59,6 +59,13 @@ export function LabelPads<Colour extends string>({
   // What the picked-up pad will hold, so a colour saved after a name keeps that name.
   const held = useRef<Label<Colour> | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The line on the picked-up pad. Done asks it to save, so a refused name is seen.
+  const lineSave = useRef<(() => Promise<boolean>) | null>(null);
+
+  async function finish() {
+    const saved = lineSave.current ? await lineSave.current() : true;
+    if (saved) onDone();
+  }
 
   const shown = items.map((item) =>
     item.key === chosen?.key ? { ...item, colour: chosen.colour } : item,
@@ -139,6 +146,7 @@ export function LabelPads<Colour extends string>({
                   placeholder="Name…"
                   maxLength={nameMaxLength}
                   describeError={describeError}
+                  saveRef={lineSave}
                   onDismiss={closeAdding}
                   onSave={async (name) => {
                     await onCreate(name, nextColour);
@@ -163,7 +171,13 @@ export function LabelPads<Colour extends string>({
           </li>
         ) : null}
       </ul>
-      <button type="button" className="link pads-done" onClick={onDone}>
+      <button
+        type="button"
+        className="link pads-done"
+        // The written line keeps the focus, so the ledge cannot move under the pointer.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void finish()}
+      >
         Done
       </button>
 
@@ -178,6 +192,7 @@ export function LabelPads<Colour extends string>({
               maxLength={nameMaxLength}
               describeError={describeError}
               stayOpen
+              saveRef={lineSave}
               onDismiss={() => pick(null)}
               onSave={async (name) => {
                 await update({ name });
