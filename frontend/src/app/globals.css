@@ -451,6 +451,20 @@
       0 16px 24px -14px rgb(25 35 50 / 0.55);
   }
 
+  /* A message is a sheet held by one magnet at its top edge, not a note. */
+  .notice {
+    rotate: -1.2deg;
+  }
+  .notice-title {
+    font-size: 1.3125rem;
+    line-height: 1.2;
+  }
+  .notice-magnet {
+    top: -13px;
+    left: 50%;
+    translate: -50% 0;
+  }
+
   .magnet {
     position: absolute;
     width: 26px;
