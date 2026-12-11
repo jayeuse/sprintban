@@ -29,7 +29,7 @@ The owner sets them for one person on one Kanban.
 | Change other people's cards | The person edits, moves, tags, and assigns people only on their own cards | on |
 | Delete cards | No delete | on |
 | Move cards into and out of Done | Also no new card in a Done column | on |
-| Change columns | No add, rename, move, or delete of columns | on |
+| Change boards | No add, rename, move, or delete of boards (the columns) | on |
 | Change types and tags | The person uses them but does not edit the list | on |
 | Invite people | No invitations | off |
 
