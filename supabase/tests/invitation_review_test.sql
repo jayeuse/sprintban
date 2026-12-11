@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(5);
+SELECT plan(7);
 
 -- Transaction-scoped helpers so role switches never block pgTAP writes to __tresults__.
 CREATE FUNCTION pg_temp.run_as(target_role text, user_id uuid, query text)
@@ -180,6 +180,81 @@ SELECT is(
   ),
   1,
   'the invitation to another address stays open'
+);
+
+-- A removed inviter who comes back must not reopen what they sent before.
+INSERT INTO auth.users (id, email, email_confirmed_at)
+VALUES
+  ('e4444444-4444-4444-8444-444444444444', 'maker@example.com', now()),
+  ('e5555555-5555-4555-8555-555555555555', 'friend@example.com', now());
+
+INSERT INTO public.kanban_members (kanban_id, user_id, access, can_invite)
+VALUES ('e0000000-0000-4000-8000-000000000001', 'e4444444-4444-4444-8444-444444444444', 'edit', true);
+
+SELECT pg_temp.run_as(
+  'authenticated',
+  'e4444444-4444-4444-8444-444444444444',
+  $$SELECT public.create_invitation(
+    'e0000000-0000-4000-8000-000000000001', 'friend@example.com', 'edit',
+    true, true, true, true, true, true
+  )$$
+);
+
+SELECT set_config(
+  'test.friend_invitation',
+  (SELECT id::text FROM public.invitations WHERE email = 'friend@example.com'),
+  true
+);
+
+SELECT pg_temp.run_as(
+  'authenticated',
+  'e1111111-1111-4111-8111-111111111111',
+  $$SELECT public.remove_member(
+    'e0000000-0000-4000-8000-000000000001',
+    'e4444444-4444-4444-8444-444444444444'
+  )$$
+);
+
+SELECT pg_temp.run_as(
+  'authenticated',
+  'e1111111-1111-4111-8111-111111111111',
+  $$SELECT public.create_invitation(
+    'e0000000-0000-4000-8000-000000000001', 'maker@example.com', 'edit',
+    true, true, true, true, true, true
+  )$$
+);
+
+SELECT set_config(
+  'test.return_invitation',
+  (SELECT id::text FROM public.invitations
+   WHERE email = 'maker@example.com' AND cancelled_at IS NULL),
+  true
+);
+
+SELECT pg_temp.run_as(
+  'authenticated',
+  'e4444444-4444-4444-8444-444444444444',
+  $$SELECT public.accept_invitation(
+    current_setting('test.return_invitation')::uuid
+  )$$
+);
+
+SELECT is(
+  pg_temp.count_as(
+    'authenticated',
+    'e5555555-5555-4555-8555-555555555555',
+    'SELECT id FROM public.my_invitations()'
+  ),
+  0,
+  'a returning member does not reopen an older invitation'
+);
+
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as('authenticated', 'e5555555-5555-4555-8555-555555555555',
+    $$SELECT public.accept_invitation(
+      current_setting('test.friend_invitation')::uuid
+    )$$)$q$,
+  'SB001', NULL, 'an invitation made before a removal never works again'
 );
 
 SELECT * FROM finish();

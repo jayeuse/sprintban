@@ -626,7 +626,7 @@ SELECT throws_ok(
   'SB001', NULL, 'an invitation from a demoted member cannot be accepted'
 );
 
--- Restoring the level makes the same invitation open again: open is read live.
+-- A closed invitation stays closed when the inviter gets the level back.
 SELECT pg_temp.run_as(
   'authenticated',
   'd1111111-1111-4111-8111-111111111111',
@@ -643,20 +643,16 @@ SELECT is(
     'dccccccc-1111-4111-8111-111111111111',
     'SELECT id FROM public.my_invitations()'
   ),
-  1,
-  'a restored inviter opens the invitation again'
+  0,
+  'a restored inviter does not open the old invitation again'
 );
 
-SELECT is(
-  pg_temp.value_as(
-    'authenticated',
-    'dccccccc-1111-4111-8111-111111111111',
+SELECT throws_ok(
+  $q$SELECT pg_temp.run_as('authenticated', 'dccccccc-1111-4111-8111-111111111111',
     $$SELECT public.accept_invitation(
       current_setting('test.level_drop_invitation')::uuid
-    )$$
-  ),
-  'd0000000-0000-4000-8000-000000000001',
-  'the restored invitation can be accepted'
+    )$$)$q$,
+  'SB001', NULL, 'the old invitation cannot be accepted after the level returns'
 );
 
 -- Turning can_invite off closes the invitations that member made.
@@ -935,7 +931,7 @@ SELECT is(
        'd1111111-1111-4111-8111-111111111111',
        'd2222222-2222-4222-8222-222222222222'
      )),
-  2,
+  3,
   'cancelling writes one invitation_cancelled row with no account'
 );
 
