@@ -32,6 +32,7 @@ begin
     into v_owner_id
   from public.profiles p
   join auth.users u on u.id = p.id
+  where not p.is_deleted
   order by u.created_at, p.id
   limit 1;
 
@@ -329,8 +330,8 @@ revoke all on function private.card_permission(uuid, text)
 grant execute on function private.card_permission(uuid, text)
   to authenticated;
 
--- A person sees their own name and the name of everyone they share, or shared,
--- a Kanban with.
+-- A person sees their own name. The owner and the current members of a Kanban
+-- also see the names of everyone who is or was on it, for its history.
 create function private.profile_visible(p_profile_id uuid)
 returns boolean
 language sql
@@ -351,6 +352,7 @@ as $fn$
             from public.kanban_members me
             where me.kanban_id = k.id
               and me.user_id = auth.uid()
+              and me.removed_at is null
           )
         )
         and (
@@ -1372,7 +1374,7 @@ begin
   where b.id = p_board_id
     and b.kanban_id = v_kanban_id
     and b.is_deleted = false
-  for update;
+  for key share;
 
   if not found then
     raise exception 'board not found' using errcode = 'SB001';
@@ -1533,7 +1535,7 @@ begin
   where b.id = v_board_id
     and b.kanban_id = v_kanban_id
     and b.is_deleted = false
-  for update;
+  for key share;
 
   if not found then
     raise exception 'card not found' using errcode = 'SB001';
@@ -1740,7 +1742,7 @@ begin
   where b.id = v_board_id
     and b.kanban_id = v_kanban_id
     and b.is_deleted = false
-  for update;
+  for key share;
 
   if not found then
     raise exception 'card not found' using errcode = 'SB001';
@@ -1762,7 +1764,7 @@ begin
   from public.boards b
   where b.id = p_board_id
     and b.is_deleted = false
-  for update;
+  for key share;
 
   if not found or v_target_kanban_id <> v_kanban_id then
     raise exception 'board not found' using errcode = 'SB001';
@@ -2015,7 +2017,7 @@ begin
   where b.id = v_board_id
     and b.kanban_id = v_kanban_id
     and b.is_deleted = false
-  for update;
+  for key share;
 
   if not found then
     raise exception 'card not found' using errcode = 'SB001';
@@ -2299,7 +2301,7 @@ begin
   from public.boards b
   where b.kanban_id = p_kanban_id
   order by b.id
-  for update;
+  for key share;
 
   with changed as (
     update public.cards c
@@ -2589,7 +2591,7 @@ begin
   from public.boards b
   where b.kanban_id = p_kanban_id
   order by b.id
-  for update;
+  for key share;
 
   -- Deleted cards lose the id too. The version stays.
   with changed as (
@@ -2713,7 +2715,7 @@ begin
   where b.id = v_board_id
     and b.kanban_id = v_kanban_id
     and b.is_deleted = false
-  for update;
+  for key share;
 
   if not found then
     raise exception 'card not found' using errcode = 'SB001';

@@ -93,6 +93,7 @@ SET owner_id = (
   SELECT p.id
   FROM public.profiles p
   JOIN auth.users u ON u.id = p.id
+  WHERE NOT p.is_deleted
   ORDER BY u.created_at, p.id
   LIMIT 1
 )
