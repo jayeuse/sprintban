@@ -207,12 +207,11 @@ export function BoardColumn({
           </p>
         ) : null}
       </header>
-      <div ref={setBodyRef} className="flex min-h-0 flex-1 flex-col">
-        <div
-          className={`min-h-0 shrink overflow-y-auto px-3 pt-7 ${
-            isOver && dragging ? "bg-marker/10" : ""
-          }`}
-        >
+      <div
+        ref={setBodyRef}
+        className={`flex min-h-0 flex-1 flex-col ${isOver && dragging ? "bg-marker/10" : ""}`}
+      >
+        <div className="min-h-0 shrink overflow-y-auto px-3 pt-7 pb-4">
           <div className="notes">
             {board.cards.length === 0 ? (
               <div className="relative w-full">
