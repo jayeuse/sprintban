@@ -1,6 +1,6 @@
 # Phase 2: people, access, registration
 
-Status: **draft**. No code starts before the owner approves it.
+Status: **approved** by the owner on 2026-12-11. Notifications come after Phase 2.
 
 ## Contract
 
@@ -123,6 +123,67 @@ Merge a database change and confirm its deploy before the screens that use it.
 | AC-10 | Password and Google with the same confirmed email open the same account |
 | AC-11 | Only members can be assigned; a person without "Change other people's cards" cannot join another person's card; the person filter shows only that person's cards |
 | AC-12 | Each action in the log table of slice 5 adds exactly one row; update and delete of a row fail |
+
+## Database interface, slice 1
+
+The database and screen work use these names.
+
+### Tables
+
+| Table or column | Content |
+|---|---|
+| `kanban.owner_id` | `uuid` not null, `profiles(id)`, default `auth.uid()`. The app cannot set or change it. An account that owns a Kanban cannot be deleted |
+| `cards.created_by` | `uuid`, set by `create_card`. Existing cards take the `performed_by` of their `created` event |
+| `kanban_members` | `kanban_id`, `user_id`, `access` (`edit` or `view`), `can_change_others`, `can_delete_cards`, `can_move_done`, `can_change_columns`, `can_change_labels` (all default true), `can_invite` (default false), `removed_at`, `performed_by`, `created_at`, `updated_at`. Key: (`kanban_id`, `user_id`). The owner has no row |
+| `member_log` | `id`, `kanban_id`, `subject_id`, `performed_by`, `event_type` (`member_added`, `access_changed`, `member_removed`, `member_left`; slice 2 adds invitation types), `event_detail` (jsonb with `from` and `to`), `created_at`. Append-only, like `events` |
+
+A switch has an effect only when `access` is `edit`.
+
+### Read access
+
+| Table | Rows a signed-in person reads |
+|---|---|
+| `kanban`, `boards`, `cards`, `events`, `card_types`, `card_tags`, `kanban_members` | Those of a Kanban they own or are a current member of |
+| `member_log` | Those of a Kanban they own |
+| `profiles` | Their own, and each person who shares or shared a Kanban with them |
+
+The `kanban` select policy compares `owner_id` on the row itself, so `insert ... returning` works.
+
+### Write rules
+
+"Write" means owner, or member with `access = 'edit'`. "Own" means `cards.created_by` is the caller (slice 4 adds assignment).
+
+| Action | Needs |
+|---|---|
+| Create a Kanban | Signed in; fewer than 20 owned Kanbans that are not deleted |
+| Rename or delete a Kanban | Owner |
+| Add, rename, move, delete a column | Write and `can_change_columns` |
+| Mark or unmark Done, or create a column as Done | Owner |
+| Create a card | Write; in a Done column also `can_move_done` |
+| Edit a card, set a tag | Write; own, or `can_change_others` |
+| Move a card | Write; own, or `can_change_others`; into or out of a Done column also `can_move_done` |
+| Delete a card | Write and `can_delete_cards`; own, or `can_change_others` |
+| Create, change, delete a type or tag | Write and `can_change_labels` (a delete also changes other people's cards) |
+
+### Functions
+
+| Function | Rule |
+|---|---|
+| `update_member(p_kanban_id, p_user_id, p_access, p_can_change_others, p_can_delete_cards, p_can_move_done, p_can_change_columns, p_can_change_labels, p_can_invite)` | Owner only. The member must exist and be current |
+| `remove_member(p_kanban_id, p_user_id)` | Owner only. Sets `removed_at` |
+| `leave_kanban(p_kanban_id)` | A member removes themself. The owner cannot |
+
+The permission checks live in functions in a schema `private`, which the Data API does not expose. Members are added only by accepting an invitation (slice 2).
+
+### Error codes
+
+| Code | Meaning |
+|---|---|
+| `SB001` | The object does not exist, is deleted, or the caller may not see it |
+| `SB008` | The caller sees the object but may not do this |
+| `SB009` | The caller already owns 20 Kanbans |
+
+Check permission before any other state, so that an error tells a stranger nothing.
 
 ## Needed from the owner before slice 3
 
