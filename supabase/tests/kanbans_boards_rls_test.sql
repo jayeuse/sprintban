@@ -365,7 +365,7 @@ SELECT is(
     $$SELECT id FROM public.kanban$$
   ),
   2,
-  'DB-2: authenticated can read all kanbans'
+  'DB-2: the owner reads every kanban they own'
 );
 
 SELECT is(
@@ -375,7 +375,7 @@ SELECT is(
     $$SELECT id FROM public.boards$$
   ),
   2,
-  'DB-2: authenticated can read all boards'
+  'DB-2: the owner reads every board of their kanban'
 );
 
 SELECT is(
@@ -385,7 +385,7 @@ SELECT is(
     $$SELECT id FROM public.cards$$
   ),
   1,
-  'DB-2: authenticated can read all cards'
+  'DB-2: the owner reads every card of their kanban'
 );
 
 -- DB-2: authenticated cannot set columns the database owns.
@@ -610,7 +610,8 @@ SELECT throws_ok(
 );
 
 -- DB-3: new boards get 1000, 2000, 3000 in a live kanban.
-INSERT INTO public.kanban (kanban_name) VALUES ('Kanban Three');
+INSERT INTO public.kanban (kanban_name, owner_id)
+VALUES ('Kanban Three', '11111111-1111-4111-8111-111111111111');
 
 SELECT lives_ok(
   $q$SELECT pg_temp.run_as(
