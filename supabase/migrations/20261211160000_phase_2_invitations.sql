@@ -1,7 +1,8 @@
 -- Phase 2, slice 2: invitations.
 --
 -- An invitation is open while it is not accepted, refused, or cancelled, has
--- not expired, and the person who made it can still give what it offers. The
+-- not expired, and the person who made it can still give what it offers. A
+-- member change that takes that right away cancels the invitation for good. The
 -- browser reaches the table only with the owner or inviter select policy; the
 -- invited person uses my_invitations(). Only the functions below write it.
 
@@ -199,8 +200,8 @@ revoke all on function private.invitation_grant_allowed(
 
 -- ---------------------------------------------------------------------------
 -- Open: not accepted, refused, or cancelled, not expired, and the inviter can
--- still give it. The state of the inviter is read live, so removing them, or
--- lowering them, closes their invitations at once.
+-- still give it. A member change also cancels what it closes (see the trigger
+-- at the end); the live check stays as a second guard.
 -- ---------------------------------------------------------------------------
 
 create function private.invitation_is_open(p_invitation_id uuid)
@@ -955,28 +956,52 @@ grant execute on function public.cancel_invitation(uuid)
   to authenticated;
 
 -- ---------------------------------------------------------------------------
--- A person who is removed, or leaves, must not come back with an invitation
--- that was already waiting for their address.
+-- An invitation closed by a member change stays closed. Two kinds close:
+-- those that a person can no longer give (removed, left, or lowered), and,
+-- on removal, those that wait for that person's own address, which would
+-- otherwise bring them back.
 -- ---------------------------------------------------------------------------
 
-create function private.cancel_invitations_for_removed_member()
+create function private.cancel_invitations_on_member_change()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $fn$
+declare
+  v_removed boolean := old.removed_at is null and new.removed_at is not null;
+  v_email text;
 begin
+  select lower(btrim(u.email))
+    into v_email
+  from auth.users u
+  where u.id = new.user_id;
+
   with cancelled as (
     update public.invitations i
     set cancelled_at = clock_timestamp()
-    from auth.users u
-    where u.id = new.user_id
-      and i.kanban_id = new.kanban_id
-      and i.email = lower(btrim(u.email))
+    where i.kanban_id = new.kanban_id
       and i.accepted_at is null
       and i.refused_at is null
       and i.cancelled_at is null
       and i.expires_at > now()
+      and (
+        (v_removed and coalesce(i.email = v_email, false))
+        or (
+          i.invited_by = new.user_id
+          and not private.invitation_grant_allowed(
+            i.kanban_id,
+            i.invited_by,
+            i.access,
+            i.can_change_others,
+            i.can_delete_cards,
+            i.can_move_done,
+            i.can_change_columns,
+            i.can_change_labels,
+            i.can_invite
+          )
+        )
+      )
     returning i.*
   )
   insert into public.member_log (
@@ -988,7 +1013,7 @@ begin
   )
   select
     c.kanban_id,
-    new.user_id,
+    case when c.email = v_email then new.user_id end,
     auth.uid(),
     'invitation_cancelled',
     jsonb_build_object(
@@ -1007,11 +1032,12 @@ begin
 end;
 $fn$;
 
-revoke all on function private.cancel_invitations_for_removed_member()
+revoke all on function private.cancel_invitations_on_member_change()
   from public, anon, authenticated;
 
 create trigger kanban_members_cancel_invitations
-  after update of removed_at on public.kanban_members
+  after update of access, can_change_others, can_delete_cards, can_move_done,
+    can_change_columns, can_change_labels, can_invite, removed_at
+  on public.kanban_members
   for each row
-  when (old.removed_at is null and new.removed_at is not null)
-  execute function private.cancel_invitations_for_removed_member();
+  execute function private.cancel_invitations_on_member_change();

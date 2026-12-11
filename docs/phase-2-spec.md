@@ -193,7 +193,7 @@ Check permission before any other state, so that an error tells a stranger nothi
 |---|---|
 | `invitations` | `id`, `kanban_id`, `email` (trimmed, lower case, at most 254), `access`, the six switches, `invited_by`, `expires_at` (creation + 7 days), `accepted_at`, `refused_at`, `cancelled_at`, `created_at` |
 
-An invitation is **open** when it is not accepted, refused, or cancelled, has not expired, and its inviter can still give that level. The last part stops a removed person from using an invitation that they made before.
+An invitation is **open** when it is not accepted, refused, or cancelled, has not expired, and its inviter can still give that level. The last part stops a removed person from using an invitation that they made before. A change that takes this right away (removal, leaving, a lower level or fewer switches) cancels those invitations, so they do not open again when the right returns.
 
 The owner reads every open invitation of the Kanban. A current member reads the open ones that they made. The invited person has no table access and uses `my_invitations()`. Nobody writes the table directly.
 
