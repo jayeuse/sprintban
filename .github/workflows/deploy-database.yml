@@ -32,6 +32,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # The secrets live in this environment, which only `main` can use.
+    environment: production
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -39,7 +41,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Secrets reach only these two steps, never `npm ci` and its install scripts.
+      # Only these two steps get the secrets. `npm ci` runs first in the same job,
+      # so a bad package could still change the CLI that reads them.
       - run: npx supabase link --project-ref "$SUPABASE_PROJECT_ID"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
