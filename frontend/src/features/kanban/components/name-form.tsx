@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  useEffect,
   useId,
   useRef,
   useState,
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
 
 import { nameSchema } from "../schema";
@@ -26,6 +28,7 @@ export function NameForm({
   className = "",
   maxLength,
   stayOpen = false,
+  saveRef,
   describeError,
   onSave,
   onDismiss,
@@ -42,6 +45,8 @@ export function NameForm({
   maxLength?: number;
   /** Leaving the line saves but keeps it open, when other controls sit beside it. */
   stayOpen?: boolean;
+  /** Lets a control outside the line save it, as "Done" on the ledge does. */
+  saveRef?: RefObject<(() => Promise<boolean>) | null>;
   describeError?: (error: unknown) => string;
   onSave: (name: string) => Promise<void>;
   /** Without it the line stays open, as on an empty page. */
@@ -51,35 +56,61 @@ export function NameForm({
   const id = inputId ?? generatedId;
   const errorId = `${id}-error`;
   const [value, setValue] = useState(initialValue);
+  // The latest written line, also before React has drawn the last keystroke.
+  const draft = useRef(initialValue);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const inFlight = useRef(false);
+  // One save at a time: a click and the leaving line share the answer.
+  const inFlight = useRef<Promise<boolean> | null>(null);
 
-  async function save(): Promise<boolean> {
-    if (inFlight.current) return false;
-    const parsed = nameSchema.safeParse(value);
-    if (!parsed.success) {
-      setFieldError(parsed.error.issues[0]?.message ?? "Enter a name.");
-      return false;
-    }
-
-    setFieldError(null);
-    setFailure(null);
-    setPending(true);
-    inFlight.current = true;
-    try {
-      await onSave(parsed.data);
-      if (resetOnSave) setValue("");
-      return true;
-    } catch (error) {
-      setFailure(describeError?.(error) ?? "Could not save the name. Try again.");
-      return false;
-    } finally {
-      inFlight.current = false;
-      setPending(false);
-    }
+  function write(next: string) {
+    draft.current = next;
+    setValue(next);
   }
+
+  function save(): Promise<boolean> {
+    if (inFlight.current) return inFlight.current;
+
+    const run = (async () => {
+      const parsed = nameSchema.safeParse(draft.current);
+      if (!parsed.success) {
+        setFieldError(parsed.error.issues[0]?.message ?? "Enter a name.");
+        return false;
+      }
+
+      setFieldError(null);
+      setFailure(null);
+      setPending(true);
+      try {
+        await onSave(parsed.data);
+        if (resetOnSave) write("");
+        return true;
+      } catch (error) {
+        setFailure(describeError?.(error) ?? "Could not save the name. Try again.");
+        return false;
+      } finally {
+        setPending(false);
+      }
+    })();
+
+    inFlight.current = run.finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
+  }
+
+  // A control outside the line asks for the save, and an unchanged or blank line needs none.
+  useEffect(() => {
+    if (!saveRef) return;
+    saveRef.current = () =>
+      draft.current.trim() === "" || draft.current === initialValue
+        ? Promise.resolve(true)
+        : save();
+    return () => {
+      saveRef.current = null;
+    };
+  });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,8 +121,8 @@ export function NameForm({
     if (!onDismiss || event.currentTarget.contains(event.relatedTarget)) return;
     // Looking at another window is not leaving the line.
     if (document.activeElement === event.target) return;
-    if (value.trim() === "" || value === initialValue) {
-      if (stayOpen) setValue(initialValue);
+    if (draft.current.trim() === "" || draft.current === initialValue) {
+      if (stayOpen) write(initialValue);
       else onDismiss();
       return;
     }
@@ -136,13 +167,13 @@ export function NameForm({
         <textarea
           {...field}
           rows={3}
-          onChange={(event) => setValue(event.target.value.replace(/[\r\n]+/g, " "))}
+          onChange={(event) => write(event.target.value.replace(/[\r\n]+/g, " "))}
           className="writing-field written-note"
         />
       ) : (
         <input
           {...field}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => write(event.target.value)}
           className="writing-field written-line"
         />
       )}

@@ -179,6 +179,49 @@ test("a chosen paper shows at once, and goes back when it cannot be saved", asyn
   expect(screen.getByRole("radio", { name: "Orange" })).toBeChecked();
 });
 
+test("a refused name stays written on the pad when Done is pressed", async () => {
+  const calls: unknown[] = [];
+  let types = [TASK, RESEARCH];
+  server.use(
+    kanbanHandler(() => types),
+    http.post(`${REST_URL}/rpc/update_card_type`, async ({ request }) => {
+      const body: unknown = await request.json();
+      calls.push(body);
+      const sent = updateSchema.parse(body);
+      if (sent.p_type_name === "Task") {
+        return HttpResponse.json({ code: "SB005", message: "duplicate" }, { status: 400 });
+      }
+      types = [TASK, { type_key: "research", type_name: sent.p_type_name, paper: sent.p_paper }];
+      return HttpResponse.json(null);
+    }),
+  );
+  const { user } = renderWithQuery(<KanbanBoard kanbanId={KANBAN_ID} />);
+
+  const pads = await openEditor(user);
+  await user.click(within(pads).getByRole("button", { name: "Research" }));
+  const name = screen.getByLabelText("Type name");
+  await user.clear(name);
+  await user.type(name, "Task");
+  await user.click(screen.getByRole("button", { name: "Done" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("That name is already used.");
+  expect(screen.getByRole("list", { name: "Card types" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Type name")).toHaveValue("Task");
+
+  await user.clear(screen.getByLabelText("Type name"));
+  await user.type(screen.getByLabelText("Type name"), "Study");
+  await user.click(screen.getByRole("button", { name: "Done" }));
+
+  await waitFor(() =>
+    expect(screen.queryByRole("list", { name: "Card types" })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: "Edit types" })).toHaveFocus();
+  expect(calls).toEqual([
+    { p_kanban_id: KANBAN_ID, p_type_key: "research", p_type_name: "Task", p_paper: "orange" },
+    { p_kanban_id: KANBAN_ID, p_type_key: "research", p_type_name: "Study", p_paper: "orange" },
+  ]);
+});
+
 test("removing a type asks first, and Task cannot be removed", async () => {
   const calls: unknown[] = [];
   let types = [TASK, RESEARCH];

@@ -59,6 +59,18 @@ export function LabelPads<Colour extends string>({
   // What the picked-up pad will hold, so a colour saved after a name keeps that name.
   const held = useRef<Label<Colour> | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The line on the picked-up pad. Done asks it to save, so a refused name is seen.
+  const lineSave = useRef<(() => Promise<boolean>) | null>(null);
+  // A press and its click ask the same question, so the answer is used once.
+  const finishing = useRef(false);
+
+  async function finish() {
+    if (finishing.current) return;
+    finishing.current = true;
+    const saved = lineSave.current ? await lineSave.current() : true;
+    if (saved) onDone();
+    else finishing.current = false;
+  }
 
   const shown = items.map((item) =>
     item.key === chosen?.key ? { ...item, colour: chosen.colour } : item,
@@ -163,7 +175,18 @@ export function LabelPads<Colour extends string>({
           </li>
         ) : null}
       </ul>
-      <button type="button" className="link pads-done" onClick={onDone}>
+      <button
+        type="button"
+        className="link pads-done"
+        // The press asks the line to save before the ledge can change height under the pointer.
+        onPointerDown={(event) => {
+          if (event.button === 0) void finish();
+        }}
+        onClick={(event) => {
+          // A keyboard press has no pointerdown; a pointer press was answered there.
+          if (event.detail === 0) void finish();
+        }}
+      >
         Done
       </button>
 
@@ -178,6 +201,7 @@ export function LabelPads<Colour extends string>({
               maxLength={nameMaxLength}
               describeError={describeError}
               stayOpen
+              saveRef={lineSave}
               onDismiss={() => pick(null)}
               onSave={async (name) => {
                 await update({ name });
