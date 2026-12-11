@@ -1,6 +1,9 @@
 BEGIN;
 
-SELECT plan(9);
+SELECT plan(10);
+
+-- Shows which row locks this transaction holds.
+CREATE EXTENSION IF NOT EXISTS pgrowlocks WITH SCHEMA extensions;
 
 CREATE FUNCTION pg_temp.run_as(target_role text, user_id uuid, query text)
 RETURNS void
@@ -106,6 +109,19 @@ SELECT is(
   ),
   1,
   'a deleted Kanban frees a slot'
+);
+
+-- Two creates at the same moment must not both pass the count. The create takes
+-- a FOR UPDATE lock on the owner's profile row, so the second one waits.
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM extensions.pgrowlocks('public.profiles') l
+    JOIN public.profiles p ON p.ctid = l.locked_row
+    WHERE p.id = '55555555-5555-4555-8555-555555555555'
+      AND l.modes && ARRAY['For Update', 'Update']
+  ),
+  'a create locks the owner profile row'
 );
 
 SELECT throws_ok(
