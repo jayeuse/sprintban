@@ -207,61 +207,62 @@ export function BoardColumn({
           </p>
         ) : null}
       </header>
-      <div
-        ref={setBodyRef}
-        className={`min-h-0 flex-1 overflow-y-auto px-3 pt-7 pb-4 ${
-          isOver && dragging ? "bg-marker/10" : ""
-        }`}
-      >
-        <div className="notes">
-          {board.cards.length === 0 ? (
-            <div className="relative w-full">
-              {landing ? (
-                <span aria-hidden="true" className="landing -top-3 h-[3px] w-full" />
-              ) : null}
-              <p className="text-center text-sm text-muted">No cards yet.</p>
-            </div>
-          ) : cards.length === 0 && filter ? (
-            <p className="w-full text-center text-sm text-muted">
-              No {filterName.toLowerCase()} notes here.
-            </p>
-          ) : (
-            <SortableContext items={cards.map((card) => card.id)} strategy={rectSortingStrategy}>
-              <ul aria-label="Cards" className="contents">
-                {cards.map((card, position) => (
-                  <StickyNote
-                    key={card.id}
-                    card={card}
-                    type={findType(types, card.card_type)}
-                    tags={tagsOf(tags, card.tag_ids)}
-                    people={pinsFor(card.worker_ids)}
-                    landing={
-                      landing === null
-                        ? null
-                        : landingAfterId === card.id
-                          ? "after"
-                          : !landingAfterId && position === 0
-                            ? "before"
-                            : null
-                    }
-                    pending={moves.pendingCardIds.has(card.id)}
-                    reducedMotion={reducedMotion}
-                    onOpenCard={onOpenCard}
-                    erasing={erasing?.cardId === card.id ? erasing : null}
-                  />
-                ))}
-              </ul>
-            </SortableContext>
-          )}
-          <NewNote
-            boardId={board.id}
-            paper={findType(types, DEFAULT_TYPE_KEY).paper}
-            onCreate={async (name) => {
-              await createCard.mutateAsync({ boardId: board.id, name });
-              onAdded();
-            }}
-          />
+      <div ref={setBodyRef} className="flex min-h-0 flex-1 flex-col">
+        <div
+          className={`min-h-0 shrink overflow-y-auto px-3 pt-7 ${
+            isOver && dragging ? "bg-marker/10" : ""
+          }`}
+        >
+          <div className="notes">
+            {board.cards.length === 0 ? (
+              <div className="relative w-full">
+                {landing ? (
+                  <span aria-hidden="true" className="landing -top-3 h-[3px] w-full" />
+                ) : null}
+                <p className="text-center text-sm text-muted">No cards yet.</p>
+              </div>
+            ) : cards.length === 0 && filter ? (
+              <p className="w-full text-center text-sm text-muted">
+                No {filterName.toLowerCase()} notes here.
+              </p>
+            ) : (
+              <SortableContext items={cards.map((card) => card.id)} strategy={rectSortingStrategy}>
+                <ul aria-label="Cards" className="contents">
+                  {cards.map((card, position) => (
+                    <StickyNote
+                      key={card.id}
+                      card={card}
+                      type={findType(types, card.card_type)}
+                      tags={tagsOf(tags, card.tag_ids)}
+                      people={pinsFor(card.worker_ids)}
+                      landing={
+                        landing === null
+                          ? null
+                          : landingAfterId === card.id
+                            ? "after"
+                            : !landingAfterId && position === 0
+                              ? "before"
+                              : null
+                      }
+                      pending={moves.pendingCardIds.has(card.id)}
+                      reducedMotion={reducedMotion}
+                      onOpenCard={onOpenCard}
+                      erasing={erasing?.cardId === card.id ? erasing : null}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            )}
+          </div>
         </div>
+        <NewNote
+          boardId={board.id}
+          paper={findType(types, DEFAULT_TYPE_KEY).paper}
+          onCreate={async (name) => {
+            await createCard.mutateAsync({ boardId: board.id, name });
+            onAdded();
+          }}
+        />
       </div>
     </section>
   );
