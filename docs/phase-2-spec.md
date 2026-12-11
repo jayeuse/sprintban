@@ -195,7 +195,9 @@ Check permission before any other state, so that an error tells a stranger nothi
 
 An invitation is **open** when it is not accepted, refused, or cancelled, has not expired, and its inviter can still give that level. The last part stops a removed person from using an invitation that they made before.
 
-The owner reads every invitation of the Kanban. A current member reads the ones that they made. The invited person has no table access and uses `my_invitations()`. Nobody writes the table directly.
+The owner reads every open invitation of the Kanban. A current member reads the open ones that they made. The invited person has no table access and uses `my_invitations()`. Nobody writes the table directly.
+
+Removing a member, or leaving, also cancels the open invitations to that person's address, so that an older invitation cannot bring them back.
 
 ### Functions
 

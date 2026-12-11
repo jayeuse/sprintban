@@ -51,24 +51,6 @@ revoke all on table public.invitations
 grant select on table public.invitations to authenticated;
 grant select on table public.invitations to service_role;
 
--- The owner reads every invitation of the Kanban. A current member reads the
--- ones that they made. The invited person has no table access at all: no
--- policy names their address, so their select returns no row.
-create policy "invitations visible to the owner"
-  on public.invitations
-  for select
-  to authenticated
-  using (private.kanban_permission(kanban_id, 'owner'));
-
-create policy "invitations visible to their inviter"
-  on public.invitations
-  for select
-  to authenticated
-  using (
-    invited_by = (select auth.uid())
-    and private.kanban_permission(kanban_id, 'read')
-  );
-
 -- ---------------------------------------------------------------------------
 -- The member log learns the invitation events. An invitation event has no
 -- account when the function never looked one up, so subject_id may be null.
@@ -255,6 +237,32 @@ $fn$;
 
 revoke all on function private.invitation_is_open(uuid)
   from public, anon, authenticated;
+-- The select policies call it. The schema is not exposed to the Data API.
+grant execute on function private.invitation_is_open(uuid)
+  to authenticated;
+
+-- The owner reads every open invitation of the Kanban. A current member reads
+-- the open ones that they made. The history of closed ones is in member_log.
+-- The invited person has no table access at all: no policy names their
+-- address, so their select returns no row.
+create policy "open invitations visible to the owner"
+  on public.invitations
+  for select
+  to authenticated
+  using (
+    private.kanban_permission(kanban_id, 'owner')
+    and private.invitation_is_open(id)
+  );
+
+create policy "open invitations visible to their inviter"
+  on public.invitations
+  for select
+  to authenticated
+  using (
+    invited_by = (select auth.uid())
+    and private.kanban_permission(kanban_id, 'read')
+    and private.invitation_is_open(id)
+  );
 
 -- The caller's own confirmed address, lower case, or null. auth.users is not
 -- reachable by the app; every invitation question goes through this.
@@ -945,3 +953,65 @@ revoke all on function public.cancel_invitation(uuid)
   from public, anon, authenticated;
 grant execute on function public.cancel_invitation(uuid)
   to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- A person who is removed, or leaves, must not come back with an invitation
+-- that was already waiting for their address.
+-- ---------------------------------------------------------------------------
+
+create function private.cancel_invitations_for_removed_member()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+begin
+  with cancelled as (
+    update public.invitations i
+    set cancelled_at = clock_timestamp()
+    from auth.users u
+    where u.id = new.user_id
+      and i.kanban_id = new.kanban_id
+      and i.email = lower(btrim(u.email))
+      and i.accepted_at is null
+      and i.refused_at is null
+      and i.cancelled_at is null
+      and i.expires_at > now()
+    returning i.*
+  )
+  insert into public.member_log (
+    kanban_id,
+    subject_id,
+    performed_by,
+    event_type,
+    event_detail
+  )
+  select
+    c.kanban_id,
+    new.user_id,
+    auth.uid(),
+    'invitation_cancelled',
+    jsonb_build_object(
+      'email', c.email,
+      'access', c.access,
+      'can_change_others', c.can_change_others,
+      'can_delete_cards', c.can_delete_cards,
+      'can_move_done', c.can_move_done,
+      'can_change_columns', c.can_change_columns,
+      'can_change_labels', c.can_change_labels,
+      'can_invite', c.can_invite
+    )
+  from cancelled c;
+
+  return new;
+end;
+$fn$;
+
+revoke all on function private.cancel_invitations_for_removed_member()
+  from public, anon, authenticated;
+
+create trigger kanban_members_cancel_invitations
+  after update of removed_at on public.kanban_members
+  for each row
+  when (old.removed_at is null and new.removed_at is not null)
+  execute function private.cancel_invitations_for_removed_member();
