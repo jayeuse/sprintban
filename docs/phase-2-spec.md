@@ -6,7 +6,7 @@ Status: **draft**. No code starts before the owner approves it.
 
 - **Outcome:** a person registers, gets an invitation to a Kanban, and can do only what the Kanban owner allows.
 - **Keep:** everything in `phase-1-spec.md`, except "a signed-in user reads and changes everything".
-- **Not in Phase 2:** groups, custom levels, per-card or per-column hiding, live updates, invitation emails, transfer of ownership, account deletion, sprints.
+- **Not in Phase 2:** groups, custom levels, per-card or per-column hiding, live updates, invitation emails, notifications and watching, transfer of ownership, account deletion, sprints.
 
 ## People and access
 
@@ -26,7 +26,7 @@ The owner sets them for one person on one Kanban.
 
 | Switch | When it is off | Start |
 |---|---|---|
-| Change other people's cards | The person edits, moves, tags, and assigns only their own cards | on |
+| Change other people's cards | The person edits, moves, tags, and assigns people only on their own cards | on |
 | Delete cards | No delete | on |
 | Move cards into and out of Done | Also no new card in a Done column | on |
 | Change columns | No add, rename, move, or delete of columns | on |
@@ -64,9 +64,15 @@ A Google account with the same confirmed email joins the existing account.
 
 ## Assignees
 
-- Each member can be assigned to a card, at most 5 people.
-- The magnets on a note show the **assigned** people. The back of the note still shows who did what.
+Assignment works as in Trello.
+
+- A card has any number of assigned people. Each must be a member of the Kanban.
+- A person who can edit assigns and removes any member. They add or remove themselves with "Join" and "Leave".
+- The magnets on a note show the **assigned** people: three, then a count. The back of the note still shows who did what.
+- The tool ledge filters the board by person.
+- Assignment gives no access and hides nothing.
 - A person who loses access also loses their assignments.
+- One difference from Trello: without "Change other people's cards", a person cannot join another person's card. Without this rule, "Join" would pass that switch. Other people can still assign that person.
 
 ## Names and existing data
 
@@ -115,7 +121,7 @@ Merge a database change and confirm its deploy before the screens that use it.
 | AC-8 | A new password account cannot read anything before it confirms the email |
 | AC-9 | A stranger who registers sees an empty Kanbans page and no names |
 | AC-10 | Password and Google with the same confirmed email open the same account |
-| AC-11 | Only members can be assigned; a person without "Change other people's cards" cannot assign themselves to another person's card |
+| AC-11 | Only members can be assigned; a person without "Change other people's cards" cannot join another person's card; the person filter shows only that person's cards |
 | AC-12 | Each action in the log table of slice 5 adds exactly one row; update and delete of a row fail |
 
 ## Needed from the owner before slice 3
