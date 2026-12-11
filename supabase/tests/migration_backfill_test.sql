@@ -18,6 +18,18 @@ VALUES
     '2026-06-01T00:00:00Z'::timestamptz
   );
 
+-- A deleted account is older than both. It must not own anything.
+INSERT INTO auth.users (id, email, created_at)
+VALUES (
+  '66666666-6666-4666-8666-666666666666',
+  'deleted@example.com',
+  '2025-01-01T00:00:00Z'::timestamptz
+);
+
+UPDATE public.profiles
+SET is_deleted = true
+WHERE id = '66666666-6666-4666-8666-666666666666';
+
 ALTER TABLE public.kanban ALTER COLUMN owner_id DROP NOT NULL;
 
 -- The legacy rows were written before this migration, so their audit fields
